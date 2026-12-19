@@ -166,4 +166,31 @@ let private assembled =
 expect "ModelInput admits only disclosable items and passages" (ModelInput.is_admissible_input assembled)
 expect "ModelInput keeps 1 item and 1 passage" (assembled.mi_items.Length = 1 && assembled.mi_passages.Length = 1)
 
+// 5. ReleaseGridNoninterference extracted oracle checks
+let private rgOut1 =
+    ReleaseGridNoninterference.evaluate_release_grid
+        ReleaseGridNoninterference.witness_spec
+        ReleaseGridNoninterference.witness_ds1
+
+let private rgOut2 =
+    ReleaseGridNoninterference.evaluate_release_grid
+        ReleaseGridNoninterference.witness_spec
+        ReleaseGridNoninterference.witness_ds2
+
+let private rgNaive1 =
+    ReleaseGridNoninterference.evaluate_without_tracker
+        ReleaseGridNoninterference.witness_spec
+        ReleaseGridNoninterference.witness_ds1
+
+let private rgNaive2 =
+    ReleaseGridNoninterference.evaluate_without_tracker
+        ReleaseGridNoninterference.witness_spec
+        ReleaseGridNoninterference.witness_ds2
+
+expect
+    "ReleaseGridNoninterference suppresses tracker-differenced pair identically across witness datasets"
+    (rgOut1 = rgOut2)
+
+expect "ReleaseGridNoninterference naive evaluator without tracker check leaks difference" (rgNaive1 <> rgNaive2)
+
 printfn "fable oracle: green"

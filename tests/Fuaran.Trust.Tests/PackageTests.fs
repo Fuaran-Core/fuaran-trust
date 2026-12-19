@@ -12,6 +12,7 @@ open System.Text.Json
 open System.Xml.Linq
 open Microsoft.FSharp.Reflection
 open Fuaran.Trust
+open Fuaran.Trust.Room
 open Fuaran.Trust.Tests.Check
 
 let private root () : DirectoryInfo =
@@ -90,29 +91,50 @@ let cases: Case list = [
 
         equal expect "Fuaran.Trust exact nuspec dependencies" expected actual
 
-    case "Fuaran.Trust ships lib/net10.0 assembly, README.md, and every source file under fable/"
+    case
+        "Fuaran.Trust.Room depends solely on FSharp.Core, Fuaran.Core.Text, Fuaran.Core.Wire, and Fuaran.Trust with zero Fuaran.Facts dependency"
     <| fun expect ->
-        let id = "Fuaran.Trust"
-        use zip = ZipFile.OpenRead(nupkg id)
-        let entries = zip.Entries |> Seq.map _.FullName |> Set.ofSeq
+        let actual = dependencies "Fuaran.Trust.Room"
 
-        expect "ships lib/net10.0/Fuaran.Trust.dll" (entries.Contains "lib/net10.0/Fuaran.Trust.dll")
-        expect "ships README.md" (entries.Contains "README.md")
+        let hasFacts =
+            actual
+            |> Seq.exists (fun (depId, _) -> depId.IndexOf("Facts", StringComparison.OrdinalIgnoreCase) >= 0)
 
-        let fsproj = Path.Combine((root ()).FullName, "src", id, sprintf "%s.fsproj" id)
+        equal expect "zero Fuaran.Facts dependency in Fuaran.Trust.Room.nuspec" false hasFacts
 
-        let compiled =
-            XDocument.Load(fsproj).Descendants(XName.Get "Compile")
-            |> Seq.map (attribute "Include")
-            |> List.ofSeq
+        let expected =
+            set [
+                "FSharp.Core", packageVersionPin "FSharp.Core"
+                "Fuaran.Core.Text", packageVersionPin "Fuaran.Core.Text"
+                "Fuaran.Core.Wire", packageVersionPin "Fuaran.Core.Wire"
+                "Fuaran.Trust", version ()
+            ]
 
-        expect "compiles F# sources" (not compiled.IsEmpty)
+        equal expect "Fuaran.Trust.Room exact nuspec dependencies" expected actual
 
-        for file in sprintf "%s.fsproj" id :: compiled do
-            expect (sprintf "packs fable/%s" file) (entries.Contains(sprintf "fable/%s" file))
+    case "Fuaran.Trust and Fuaran.Trust.Room ship lib/net10.0 assemblies, README.md, and every source file under fable/"
+    <| fun expect ->
+        for id in [ "Fuaran.Trust"; "Fuaran.Trust.Room" ] do
+            use zip = ZipFile.OpenRead(nupkg id)
+            let entries = zip.Entries |> Seq.map _.FullName |> Set.ofSeq
+
+            expect (sprintf "ships lib/net10.0/%s.dll" id) (entries.Contains(sprintf "lib/net10.0/%s.dll" id))
+            expect (sprintf "%s ships README.md" id) (entries.Contains "README.md")
+
+            let fsproj = Path.Combine((root ()).FullName, "src", id, sprintf "%s.fsproj" id)
+
+            let compiled =
+                XDocument.Load(fsproj).Descendants(XName.Get "Compile")
+                |> Seq.map (attribute "Include")
+                |> List.ofSeq
+
+            expect (sprintf "%s compiles F# sources" id) (not compiled.IsEmpty)
+
+            for file in sprintf "%s.fsproj" id :: compiled do
+                expect (sprintf "%s packs fable/%s" id file) (entries.Contains(sprintf "fable/%s" file))
 
     case
-        "artifacts/pack holds solely Fuaran.Trust.<Version>.nupkg and every corpus/*.json file is registered in corpus/manifest.json"
+        "artifacts/pack holds solely Fuaran.Trust.<Version>.nupkg and Fuaran.Trust.Room.<Version>.nupkg, and every corpus/**/*.json file is registered in corpus/manifest.json"
     <| fun expect ->
         let packed =
             Directory.GetFiles(Path.Combine((root ()).FullName, "artifacts", "pack"), "*.nupkg")
@@ -120,13 +142,20 @@ let cases: Case list = [
             |> Array.sort
             |> List.ofArray
 
-        equal expect "packed nupkgs" [ sprintf "Fuaran.Trust.%s.nupkg" (version ()) ] packed
+        let expectedPackages =
+            [
+                sprintf "Fuaran.Trust.%s.nupkg" (version ())
+                sprintf "Fuaran.Trust.Room.%s.nupkg" (version ())
+            ]
+            |> List.sort
+
+        equal expect "packed nupkgs" expectedPackages packed
 
         let corpusDir = Path.Combine((root ()).FullName, "corpus")
 
         let onDiskSuites =
-            Directory.GetFiles(corpusDir, "*.json")
-            |> Array.map Path.GetFileName
+            Directory.GetFiles(corpusDir, "*.json", SearchOption.AllDirectories)
+            |> Array.map (fun full -> Path.GetRelativePath(corpusDir, full).Replace('\\', '/'))
             |> Array.filter (fun name -> name <> "manifest.json")
             |> Array.sort
             |> List.ofArray
@@ -140,11 +169,7 @@ let cases: Case list = [
             ]
             |> List.sort
 
-        equal
-            expect
-            "every top-level corpus/*.json suite is registered in corpus/manifest.json"
-            registeredSuites
-            onDiskSuites
+        equal expect "every corpus/**/*.json suite is registered in corpus/manifest.json" registeredSuites onDiskSuites
 
     case "closed unions and public records match the specification surface"
     <| fun expect ->
@@ -195,4 +220,55 @@ let cases: Case list = [
             "TableWatermark fields"
             [ "TableId"; "RunId"; "MerkleRoot"; "Classifications" ]
             (recordFields typeof<TableWatermark>)
+
+        equal
+            expect
+            "RoomError closed cases"
+            [
+                "InvalidFormat"
+                "InvalidKey"
+                "AuthoritySignatureInvalid"
+                "DigestMismatch"
+                "EpochOutOfRange"
+                "CryptoFailure"
+                "DecryptionFailed"
+                "InvalidReleaseGrid"
+            ]
+            (unionNames typeof<RoomError>)
+
+        equal expect "CellOutcome closed cases" [ "Released"; "Withheld" ] (unionNames typeof<CellOutcome>)
+
+        equal
+            expect
+            "RoomAad fields"
+            [ "RoomCompositionDigest"; "ReleaseGridDigest"; "CohortSchemaDigest"; "Epoch" ]
+            (recordFields typeof<RoomAad>)
+
+        equal
+            expect
+            "RoomEnvelope fields"
+            [
+                "FormatVersion"
+                "Suite"
+                "KeyId"
+                "Aad"
+                "EncapsulatedKeyHex"
+                "CiphertextHex"
+            ]
+            (recordFields typeof<RoomEnvelope>)
+
+        equal
+            expect
+            "ReleaseGridSpec fields"
+            [
+                "FormatVersion"
+                "GridId"
+                "KMin"
+                "DominanceN"
+                "MaxShareNumerator"
+                "ScaleDenominator"
+                "CellIds"
+                "Rollups"
+            ]
+            (recordFields typeof<ReleaseGridSpec>)
 ]

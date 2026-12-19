@@ -1,0 +1,452 @@
+{
+  "formatVersion": 1,
+  "suite": "room-release-grid-attacks",
+  "cases": [
+    {
+      "id": "healthy-regional-rollup-all-released",
+      "tags": [
+        "room:release-grid-k-threshold"
+      ],
+      "spec": {
+        "formatVersion": 1,
+        "gridId": "grid-regional-clean",
+        "kMin": 3,
+        "dominanceN": 1,
+        "maxShareNumerator": 80,
+        "scaleDenominator": 100,
+        "cellIds": [
+          "total",
+          "north",
+          "south"
+        ],
+        "rollups": [
+          {
+            "parentCellId": "total",
+            "childCellIds": [
+              "north",
+              "south"
+            ]
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "cellId": "north",
+          "contributions": [
+            { "respondentId": "r1", "magnitude": 30 },
+            { "respondentId": "r2", "magnitude": 30 },
+            { "respondentId": "r3", "magnitude": 40 }
+          ]
+        },
+        {
+          "cellId": "south",
+          "contributions": [
+            { "respondentId": "r4", "magnitude": 50 },
+            { "respondentId": "r5", "magnitude": 50 },
+            { "respondentId": "r6", "magnitude": 50 }
+          ]
+        },
+        {
+          "cellId": "total",
+          "contributions": [
+            { "respondentId": "r1", "magnitude": 30 },
+            { "respondentId": "r2", "magnitude": 30 },
+            { "respondentId": "r3", "magnitude": 40 },
+            { "respondentId": "r4", "magnitude": 50 },
+            { "respondentId": "r5", "magnitude": 50 },
+            { "respondentId": "r6", "magnitude": 50 }
+          ]
+        }
+      ],
+      "expectedCells": [
+        { "cellId": "total", "status": "released", "distinctCount": 6, "totalMagnitude": 250 },
+        { "cellId": "north", "status": "released", "distinctCount": 3, "totalMagnitude": 100 },
+        { "cellId": "south", "status": "released", "distinctCount": 3, "totalMagnitude": 150 }
+      ]
+    },
+    {
+      "id": "k-threshold-and-multi-row-single-respondent-inflation-blocked",
+      "tags": [
+        "room:release-grid-k-threshold",
+        "room:release-grid-multi-row-respondent"
+      ],
+      "spec": {
+        "formatVersion": 1,
+        "gridId": "grid-k-floor",
+        "kMin": 3,
+        "dominanceN": 1,
+        "maxShareNumerator": 90,
+        "scaleDenominator": 100,
+        "cellIds": [
+          "empty",
+          "two-entities",
+          "inflated-single-entity",
+          "healthy"
+        ],
+        "rollups": []
+      },
+      "dataset": [
+        {
+          "cellId": "two-entities",
+          "contributions": [
+            { "respondentId": "r1", "magnitude": 10 },
+            { "respondentId": "r2", "magnitude": 10 }
+          ]
+        },
+        {
+          "cellId": "inflated-single-entity",
+          "contributions": [
+            { "respondentId": "r9", "magnitude": 10 },
+            { "respondentId": "r9", "magnitude": 10 },
+            { "respondentId": "r9", "magnitude": 10 },
+            { "respondentId": "r9", "magnitude": 10 }
+          ]
+        },
+        {
+          "cellId": "healthy",
+          "contributions": [
+            { "respondentId": "r3", "magnitude": 20 },
+            { "respondentId": "r4", "magnitude": 20 },
+            { "respondentId": "r5", "magnitude": 20 }
+          ]
+        }
+      ],
+      "expectedCells": [
+        { "cellId": "empty", "status": "withheld" },
+        { "cellId": "two-entities", "status": "withheld" },
+        { "cellId": "inflated-single-entity", "status": "withheld" },
+        { "cellId": "healthy", "status": "released", "distinctCount": 3, "totalMagnitude": 60 }
+      ]
+    },
+    {
+      "id": "nk-dominance-exact-integer-boundary-and-top2-coalition",
+      "tags": [
+        "room:release-grid-nk-dominance-exact"
+      ],
+      "spec": {
+        "formatVersion": 1,
+        "gridId": "grid-top2-dominance",
+        "kMin": 4,
+        "dominanceN": 2,
+        "maxShareNumerator": 75,
+        "scaleDenominator": 100,
+        "cellIds": [
+          "exact-75-percent-allowed",
+          "exceeds-75-percent-withheld"
+        ],
+        "rollups": []
+      },
+      "dataset": [
+        {
+          "cellId": "exact-75-percent-allowed",
+          "contributions": [
+            { "respondentId": "r1", "magnitude": 40 },
+            { "respondentId": "r2", "magnitude": 35 },
+            { "respondentId": "r3", "magnitude": 15 },
+            { "respondentId": "r4", "magnitude": 10 }
+          ]
+        },
+        {
+          "cellId": "exceeds-75-percent-withheld",
+          "contributions": [
+            { "respondentId": "r5", "magnitude": 41 },
+            { "respondentId": "r6", "magnitude": 35 },
+            { "respondentId": "r7", "magnitude": 14 },
+            { "respondentId": "r8", "magnitude": 10 }
+          ]
+        }
+      ],
+      "expectedCells": [
+        { "cellId": "exact-75-percent-allowed", "status": "released", "distinctCount": 4, "totalMagnitude": 100 },
+        { "cellId": "exceeds-75-percent-withheld", "status": "withheld" }
+      ]
+    },
+    {
+      "id": "margin-rollup-single-hole-differencing-attack-blocked",
+      "tags": [
+        "room:release-grid-margin-rollup-complement"
+      ],
+      "spec": {
+        "formatVersion": 1,
+        "gridId": "grid-3way-margin",
+        "kMin": 3,
+        "dominanceN": 1,
+        "maxShareNumerator": 80,
+        "scaleDenominator": 100,
+        "cellIds": [
+          "total",
+          "north",
+          "south",
+          "west"
+        ],
+        "rollups": [
+          {
+            "parentCellId": "total",
+            "childCellIds": [
+              "north",
+              "south",
+              "west"
+            ]
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "cellId": "north",
+          "contributions": [
+            { "respondentId": "n1", "magnitude": 20 },
+            { "respondentId": "n2", "magnitude": 20 },
+            { "respondentId": "n3", "magnitude": 20 }
+          ]
+        },
+        {
+          "cellId": "south",
+          "contributions": [
+            { "respondentId": "s1", "magnitude": 25 },
+            { "respondentId": "s2", "magnitude": 25 },
+            { "respondentId": "s3", "magnitude": 25 },
+            { "respondentId": "s4", "magnitude": 25 }
+          ]
+        },
+        {
+          "cellId": "west",
+          "contributions": [
+            { "respondentId": "w1", "magnitude": 99 }
+          ]
+        },
+        {
+          "cellId": "total",
+          "contributions": [
+            { "respondentId": "n1", "magnitude": 20 },
+            { "respondentId": "n2", "magnitude": 20 },
+            { "respondentId": "n3", "magnitude": 20 },
+            { "respondentId": "s1", "magnitude": 25 },
+            { "respondentId": "s2", "magnitude": 25 },
+            { "respondentId": "s3", "magnitude": 25 },
+            { "respondentId": "s4", "magnitude": 25 },
+            { "respondentId": "w1", "magnitude": 99 }
+          ]
+        }
+      ],
+      "expectedCells": [
+        { "cellId": "total", "status": "released", "distinctCount": 8, "totalMagnitude": 259 },
+        { "cellId": "north", "status": "withheld" },
+        { "cellId": "south", "status": "released", "distinctCount": 4, "totalMagnitude": 100 },
+        { "cellId": "west", "status": "withheld" }
+      ]
+    },
+    {
+      "id": "two-dimensional-margin-rollup-cascading-quad-suppression",
+      "tags": [
+        "room:release-grid-2d-margin-cascade"
+      ],
+      "spec": {
+        "formatVersion": 1,
+        "gridId": "grid-2x2-table",
+        "kMin": 3,
+        "dominanceN": 1,
+        "maxShareNumerator": 80,
+        "scaleDenominator": 100,
+        "cellIds": [
+          "grand",
+          "r1",
+          "r2",
+          "c1",
+          "c2",
+          "r1c1",
+          "r1c2",
+          "r2c1",
+          "r2c2"
+        ],
+        "rollups": [
+          { "parentCellId": "r1", "childCellIds": [ "r1c1", "r1c2" ] },
+          { "parentCellId": "r2", "childCellIds": [ "r2c1", "r2c2" ] },
+          { "parentCellId": "c1", "childCellIds": [ "r1c1", "r2c1" ] },
+          { "parentCellId": "c2", "childCellIds": [ "r1c2", "r2c2" ] },
+          { "parentCellId": "grand", "childCellIds": [ "r1", "r2" ] },
+          { "parentCellId": "grand", "childCellIds": [ "c1", "c2" ] }
+        ]
+      },
+      "dataset": [
+        {
+          "cellId": "r1c1",
+          "contributions": [
+            { "respondentId": "a1", "magnitude": 90 },
+            { "respondentId": "a2", "magnitude": 5 },
+            { "respondentId": "a3", "magnitude": 5 }
+          ]
+        },
+        {
+          "cellId": "r1c2",
+          "contributions": [
+            { "respondentId": "b1", "magnitude": 50 },
+            { "respondentId": "b2", "magnitude": 50 },
+            { "respondentId": "b3", "magnitude": 50 }
+          ]
+        },
+        {
+          "cellId": "r2c1",
+          "contributions": [
+            { "respondentId": "d1", "magnitude": 50 },
+            { "respondentId": "d2", "magnitude": 50 },
+            { "respondentId": "d3", "magnitude": 50 }
+          ]
+        },
+        {
+          "cellId": "r2c2",
+          "contributions": [
+            { "respondentId": "e1", "magnitude": 50 },
+            { "respondentId": "e2", "magnitude": 50 },
+            { "respondentId": "e3", "magnitude": 50 }
+          ]
+        },
+        {
+          "cellId": "r1",
+          "contributions": [
+            { "respondentId": "a1", "magnitude": 90 },
+            { "respondentId": "a2", "magnitude": 5 },
+            { "respondentId": "a3", "magnitude": 5 },
+            { "respondentId": "b1", "magnitude": 50 },
+            { "respondentId": "b2", "magnitude": 50 },
+            { "respondentId": "b3", "magnitude": 50 }
+          ]
+        },
+        {
+          "cellId": "r2",
+          "contributions": [
+            { "respondentId": "d1", "magnitude": 50 },
+            { "respondentId": "d2", "magnitude": 50 },
+            { "respondentId": "d3", "magnitude": 50 },
+            { "respondentId": "e1", "magnitude": 50 },
+            { "respondentId": "e2", "magnitude": 50 },
+            { "respondentId": "e3", "magnitude": 50 }
+          ]
+        },
+        {
+          "cellId": "c1",
+          "contributions": [
+            { "respondentId": "a1", "magnitude": 90 },
+            { "respondentId": "a2", "magnitude": 5 },
+            { "respondentId": "a3", "magnitude": 5 },
+            { "respondentId": "d1", "magnitude": 50 },
+            { "respondentId": "d2", "magnitude": 50 },
+            { "respondentId": "d3", "magnitude": 50 }
+          ]
+        },
+        {
+          "cellId": "c2",
+          "contributions": [
+            { "respondentId": "b1", "magnitude": 50 },
+            { "respondentId": "b2", "magnitude": 50 },
+            { "respondentId": "b3", "magnitude": 50 },
+            { "respondentId": "e1", "magnitude": 50 },
+            { "respondentId": "e2", "magnitude": 50 },
+            { "respondentId": "e3", "magnitude": 50 }
+          ]
+        },
+        {
+          "cellId": "grand",
+          "contributions": [
+            { "respondentId": "a1", "magnitude": 90 },
+            { "respondentId": "a2", "magnitude": 5 },
+            { "respondentId": "a3", "magnitude": 5 },
+            { "respondentId": "b1", "magnitude": 50 },
+            { "respondentId": "b2", "magnitude": 50 },
+            { "respondentId": "b3", "magnitude": 50 },
+            { "respondentId": "d1", "magnitude": 50 },
+            { "respondentId": "d2", "magnitude": 50 },
+            { "respondentId": "d3", "magnitude": 50 },
+            { "respondentId": "e1", "magnitude": 50 },
+            { "respondentId": "e2", "magnitude": 50 },
+            { "respondentId": "e3", "magnitude": 50 }
+          ]
+        }
+      ],
+      "expectedCells": [
+        { "cellId": "grand", "status": "released", "distinctCount": 12, "totalMagnitude": 550 },
+        { "cellId": "r1", "status": "released", "distinctCount": 6, "totalMagnitude": 250 },
+        { "cellId": "r2", "status": "released", "distinctCount": 6, "totalMagnitude": 300 },
+        { "cellId": "c1", "status": "released", "distinctCount": 6, "totalMagnitude": 250 },
+        { "cellId": "c2", "status": "released", "distinctCount": 6, "totalMagnitude": 300 },
+        { "cellId": "r1c1", "status": "withheld" },
+        { "cellId": "r1c2", "status": "withheld" },
+        { "cellId": "r2c1", "status": "withheld" },
+        { "cellId": "r2c2", "status": "withheld" }
+      ]
+    },
+    {
+      "id": "overlapping-cohort-tracker-differencing-attack-blocked",
+      "tags": [
+        "room:release-grid-tracker-differencing"
+      ],
+      "spec": {
+        "formatVersion": 1,
+        "gridId": "grid-tracker-attack",
+        "kMin": 3,
+        "dominanceN": 1,
+        "maxShareNumerator": 80,
+        "scaleDenominator": 100,
+        "cellIds": [
+          "all-senior",
+          "all-senior-excluding-target",
+          "partial-overlap-a",
+          "partial-overlap-b",
+          "disjoint-control"
+        ],
+        "rollups": []
+      },
+      "dataset": [
+        {
+          "cellId": "all-senior",
+          "contributions": [
+            { "respondentId": "r1", "magnitude": 40 },
+            { "respondentId": "r2", "magnitude": 50 },
+            { "respondentId": "r3", "magnitude": 60 },
+            { "respondentId": "target", "magnitude": 95 }
+          ]
+        },
+        {
+          "cellId": "all-senior-excluding-target",
+          "contributions": [
+            { "respondentId": "r1", "magnitude": 40 },
+            { "respondentId": "r2", "magnitude": 50 },
+            { "respondentId": "r3", "magnitude": 60 }
+          ]
+        },
+        {
+          "cellId": "partial-overlap-a",
+          "contributions": [
+            { "respondentId": "p1", "magnitude": 20 },
+            { "respondentId": "p2", "magnitude": 20 },
+            { "respondentId": "p3", "magnitude": 20 },
+            { "respondentId": "shared", "magnitude": 20 }
+          ]
+        },
+        {
+          "cellId": "partial-overlap-b",
+          "contributions": [
+            { "respondentId": "shared", "magnitude": 20 },
+            { "respondentId": "q1", "magnitude": 20 },
+            { "respondentId": "q2", "magnitude": 20 },
+            { "respondentId": "q3", "magnitude": 20 }
+          ]
+        },
+        {
+          "cellId": "disjoint-control",
+          "contributions": [
+            { "respondentId": "c1", "magnitude": 30 },
+            { "respondentId": "c2", "magnitude": 30 },
+            { "respondentId": "c3", "magnitude": 30 }
+          ]
+        }
+      ],
+      "expectedCells": [
+        { "cellId": "all-senior", "status": "withheld" },
+        { "cellId": "all-senior-excluding-target", "status": "withheld" },
+        { "cellId": "partial-overlap-a", "status": "withheld" },
+        { "cellId": "partial-overlap-b", "status": "withheld" },
+        { "cellId": "disjoint-control", "status": "released", "distinctCount": 3, "totalMagnitude": 90 }
+      ]
+    }
+  ]
+}

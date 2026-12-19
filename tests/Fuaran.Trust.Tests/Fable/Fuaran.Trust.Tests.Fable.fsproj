@@ -14,6 +14,7 @@
     <Compile Include="../../../proofs/oracle/TaintFlow.fs" />
     <Compile Include="../../../proofs/oracle/RetrievalAlgebra.fs" />
     <Compile Include="../../../proofs/oracle/ModelInput.fs" />
+    <Compile Include="../../../proofs/oracle/ReleaseGridNoninterference.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
   <ItemGroup>

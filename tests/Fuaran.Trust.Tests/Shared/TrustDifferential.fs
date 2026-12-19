@@ -7,6 +7,7 @@
 module Fuaran.Trust.Tests.TrustDifferential
 
 open Fuaran.Trust
+open Fuaran.Trust.Room
 open Fuaran.Trust.Tests.Check
 
 let private ofText (s: string) : bigint list = [ for i in 0 .. s.Length - 1 -> bigint (int s.[i]) ]
@@ -277,6 +278,62 @@ module private MI =
         match try_add_passage (PVAdmitted p) (empty_input (ofText targetScope)) with
         | OAdmitted _ -> true
         | ORefused _ -> false
+
+module private RGN =
+    open ReleaseGridNoninterference
+
+    let toSpec (spec: ReleaseGridSpec) : release_grid_spec = {
+        rg_k_min = bigint spec.KMin
+        rg_dom_n = bigint spec.DominanceN
+        rg_max_share_num = bigint spec.MaxShareNumerator
+        rg_scale_denom = bigint spec.ScaleDenominator
+        rg_cell_ids = spec.CellIds |> List.map ofText
+        rg_rollups =
+            spec.Rollups
+            |> List.map (fun r -> {
+                mr_parent = ofText r.ParentCellId
+                mr_children = r.ChildCellIds |> List.map ofText
+            })
+    }
+
+    let toDataset (ds: CellDataset list) : cell_dataset list =
+        ds
+        |> List.map (fun d -> {
+            cd_cell_id = ofText d.CellId
+            cd_contributions =
+                d.Contributions
+                |> List.map (fun c -> {
+                    cb_respondent = ofText c.RespondentId
+                    cb_magnitude = bigint c.Magnitude
+                })
+        })
+
+    let fromCells (cells: evaluated_cell list) : EvaluatedCell list =
+        cells
+        |> List.map (fun ec ->
+            let out =
+                match ec.ec_outcome with
+                | CWithheld -> CellOutcome.Withheld
+                | CReleased s ->
+                    CellOutcome.Released {
+                        DistinctCount = int s.rs_distinct_count
+                        TotalMagnitude = int64 s.rs_total_magnitude
+                    }
+
+            {
+                CellId = toText ec.ec_cell_id
+                Outcome = out
+            })
+
+    let evaluate (spec: ReleaseGridSpec) (ds: CellDataset list) : EvaluatedCell list option =
+        match evaluate_release_grid (toSpec spec) (toDataset ds) with
+        | GRefused -> None
+        | GOk cells -> Some(fromCells cells)
+
+    let evaluateWithoutTracker (spec: ReleaseGridSpec) (ds: CellDataset list) : EvaluatedCell list option =
+        match evaluate_without_tracker (toSpec spec) (toDataset ds) with
+        | GRefused -> None
+        | GOk cells -> Some(fromCells cells)
 
 /// Deterministic xorshift32 pseudo-random generator for cross-host (.NET + Node) differential scenario synthesis.
 type private Rng(seed: uint32) =
@@ -637,6 +694,78 @@ let private runGeneratedSeed (seed: uint32) (expect: string -> bool -> unit) : u
             mPassages
             (prodAssembled.Passages |> List.map _.PassageId)
 
+        // 5. ReleaseGridNoninterference random multi-cell, rollup, and overlapping-cohort scenarios
+        let kMin = 2 + rng.NextInt 3
+        let domN = 1 + rng.NextInt 2
+        let maxShare = int64 (60 + rng.NextInt 30)
+
+        let gridSpec: ReleaseGridSpec = {
+            FormatVersion = 1
+            GridId = sprintf "grid-seed-%d-%d" seed step
+            KMin = kMin
+            DominanceN = domN
+            MaxShareNumerator = maxShare
+            ScaleDenominator = 100L
+            CellIds = [ "total"; "north"; "south"; "west"; "overlap-cut" ]
+            Rollups = [
+                {
+                    ParentCellId = "total"
+                    ChildCellIds = [ "north"; "south"; "west" ]
+                }
+            ]
+        }
+
+        let mkContribs prefix count = [
+            for rIdx in 1..count ->
+                let rid =
+                    if rng.NextInt 5 = 0 && rIdx > 1 then
+                        sprintf "%s-%d" prefix (rIdx - 1)
+                    else
+                        sprintf "%s-%d" prefix rIdx
+
+                {
+                    RespondentId = rid
+                    Magnitude = int64 (rng.NextInt 120)
+                }
+        ]
+
+        let northCs = mkContribs "n" (rng.NextInt 6)
+        let southCs = mkContribs "s" (rng.NextInt 6)
+        let westCs = mkContribs "w" (rng.NextInt 6)
+        let totalCs = northCs @ southCs @ westCs
+
+        let overlapCs =
+            (northCs |> List.truncate (rng.NextInt(northCs.Length + 1)))
+            @ (southCs |> List.truncate (rng.NextInt(southCs.Length + 1)))
+
+        let ds: CellDataset list = [
+            {
+                CellId = "north"
+                Contributions = northCs
+            }
+            {
+                CellId = "south"
+                Contributions = southCs
+            }
+            {
+                CellId = "west"
+                Contributions = westCs
+            }
+            {
+                CellId = "total"
+                Contributions = totalCs
+            }
+            {
+                CellId = "overlap-cut"
+                Contributions = overlapCs
+            }
+        ]
+
+        match ReleaseGrid.evaluate gridSpec ds, RGN.evaluate gridSpec ds with
+        | Ok prodEval, Some oracleCells ->
+            equal expect (sprintf "seed %d ReleaseGrid step %d parity" seed step) oracleCells prodEval.Cells
+        | pRes, oRes -> expect (sprintf "seed %d ReleaseGrid step %d disagreed: %A vs %A" seed step pRes oRes) false
+
 let cases: Case list = [
     case
         "the extracted DisclosureFold oracle and Fuaran.Trust agree across policy vocabulary and population fold vectors"
@@ -775,6 +904,155 @@ let cases: Case list = [
             equal expect "exact framed text with neutralised markers" modText prodP.FramedText
         | _ -> expect "both admitted" false
 
+    case
+        "the extracted ReleaseGridNoninterference oracle and Fuaran.Trust.Room agree across k-floor, exact-integer dominance, margin-rollup complement, and tracker-differencing attacks"
+    <| fun expect ->
+        let spec: ReleaseGridSpec = {
+            FormatVersion = 1
+            GridId = "oracle-grid-v1"
+            KMin = 3
+            DominanceN = 1
+            MaxShareNumerator = 80L
+            ScaleDenominator = 100L
+            CellIds = [
+                "total"
+                "north"
+                "south"
+                "west"
+                "standalone-dom"
+                "tracker-a"
+                "tracker-b"
+            ]
+            Rollups = [
+                {
+                    ParentCellId = "total"
+                    ChildCellIds = [ "north"; "south"; "west" ]
+                }
+            ]
+        }
+
+        let north = [
+            { RespondentId = "n1"; Magnitude = 30L }
+            { RespondentId = "n2"; Magnitude = 30L }
+            { RespondentId = "n3"; Magnitude = 40L }
+        ]
+
+        let south = [
+            { RespondentId = "s1"; Magnitude = 25L }
+            { RespondentId = "s2"; Magnitude = 25L }
+            { RespondentId = "s3"; Magnitude = 25L }
+            { RespondentId = "s4"; Magnitude = 25L }
+        ]
+
+        let west = [ { RespondentId = "w1"; Magnitude = 90L } ]
+
+        let trackerBase = [
+            { RespondentId = "t1"; Magnitude = 20L }
+            { RespondentId = "t2"; Magnitude = 20L }
+            { RespondentId = "t3"; Magnitude = 20L }
+        ]
+
+        let dom1 = [
+            { RespondentId = "d1"; Magnitude = 90L }
+            { RespondentId = "d2"; Magnitude = 5L }
+            { RespondentId = "d3"; Magnitude = 5L }
+        ]
+
+        let dom2 = [
+            {
+                RespondentId = "d1"
+                Magnitude = 999L
+            }
+            { RespondentId = "d2"; Magnitude = 5L }
+            { RespondentId = "d3"; Magnitude = 5L }
+        ]
+
+        let ds1: CellDataset list = [
+            {
+                CellId = "north"
+                Contributions = north
+            }
+            {
+                CellId = "south"
+                Contributions = south
+            }
+            {
+                CellId = "west"
+                Contributions = west
+            }
+            {
+                CellId = "total"
+                Contributions = north @ south @ west
+            }
+            {
+                CellId = "standalone-dom"
+                Contributions = dom1
+            }
+            {
+                CellId = "tracker-a"
+                Contributions = trackerBase
+            }
+            {
+                CellId = "tracker-b"
+                Contributions = trackerBase
+            }
+        ]
+
+        let ds2: CellDataset list = [
+            {
+                CellId = "north"
+                Contributions = north
+            }
+            {
+                CellId = "south"
+                Contributions = south
+            }
+            {
+                CellId = "west"
+                Contributions = west
+            }
+            {
+                CellId = "total"
+                Contributions = north @ south @ west
+            }
+            {
+                CellId = "standalone-dom"
+                Contributions = dom2
+            }
+            {
+                CellId = "tracker-a"
+                Contributions = trackerBase
+            }
+            {
+                CellId = "tracker-b"
+                Contributions =
+                    {
+                        RespondentId = "target"
+                        Magnitude = 55L
+                    }
+                    :: trackerBase
+            }
+        ]
+
+        match
+            ReleaseGrid.evaluate spec ds1, RGN.evaluate spec ds1, ReleaseGrid.evaluate spec ds2, RGN.evaluate spec ds2
+        with
+        | Ok p1, Some m1, Ok p2, Some m2 ->
+            equal expect "ReleaseGrid agrees with extracted Custard oracle on ds1" m1 p1.Cells
+            equal expect "ReleaseGrid agrees with extracted Custard oracle on ds2" m2 p2.Cells
+
+            equal
+                expect
+                "tracker and dominated perturbations produce identical cells (noninterference)"
+                p1.Cells
+                p2.Cells
+        | _ -> expect "both ReleaseGrid and oracle succeeded" false
+
+        // Invalid specification (kMin = 0) fails closed on both production and oracle
+        let invalidSpec = { spec with KMin = 0 }
+        expect "production refuses kMin = 0" (Result.isError (ReleaseGrid.evaluate invalidSpec ds1))
+        expect "extracted oracle refuses kMin = 0" (Option.isNone (RGN.evaluate invalidSpec ds1))
+
     case "all four extracted Custard oracles and Fuaran.Trust agree over generated governance scenarios, seed 20261219"
     <| runGeneratedSeed 20261219u
 
@@ -840,6 +1118,70 @@ let cases: Case list = [
         expect
             "mutant 4 (cross-scope passage) rejected by ModelInput oracle"
             (not (MI.tryAddCrossScopePassage "s1" "other-scope"))
+
+    case
+        "the extracted ReleaseGridNoninterference oracle rejects a perturbed ReleaseGrid evaluator that omits pairwise tracker differencing"
+    <| fun expect ->
+        let spec: ReleaseGridSpec = {
+            FormatVersion = 1
+            GridId = "probe-tracker-omitted"
+            KMin = 3
+            DominanceN = 1
+            MaxShareNumerator = 80L
+            ScaleDenominator = 100L
+            CellIds = [ "a"; "b"; "c" ]
+            Rollups = []
+        }
+
+        let base3 = [
+            { RespondentId = "r1"; Magnitude = 10L }
+            { RespondentId = "r2"; Magnitude = 20L }
+            { RespondentId = "r3"; Magnitude = 30L }
+        ]
+
+        let control3 = [
+            { RespondentId = "r4"; Magnitude = 15L }
+            { RespondentId = "r5"; Magnitude = 25L }
+            { RespondentId = "r6"; Magnitude = 35L }
+        ]
+
+        let dsWithoutTarget: CellDataset list = [
+            { CellId = "a"; Contributions = base3 }
+            { CellId = "b"; Contributions = base3 }
+            {
+                CellId = "c"
+                Contributions = control3
+            }
+        ]
+
+        let dsWithTarget: CellDataset list = [
+            { CellId = "a"; Contributions = base3 }
+            {
+                CellId = "b"
+                Contributions = { RespondentId = "u"; Magnitude = 77L } :: base3
+            }
+            {
+                CellId = "c"
+                Contributions = control3
+            }
+        ]
+
+        match
+            ReleaseGrid.evaluate spec dsWithTarget,
+            RGN.evaluate spec dsWithTarget,
+            RGN.evaluate spec dsWithoutTarget,
+            RGN.evaluateWithoutTracker spec dsWithTarget,
+            RGN.evaluateWithoutTracker spec dsWithoutTarget
+        with
+        | Ok prod, Some oracleWith, Some oracleWithout, Some mutantWith, Some mutantWithout ->
+            equal expect "production matches oracle on target dataset" oracleWith prod.Cells
+            equal expect "oracle enforces noninterference across target addition" oracleWithout oracleWith
+            expect "omitted-tracker mutant disagrees with oracle" (mutantWith <> oracleWith)
+
+            expect
+                "omitted-tracker mutant leaks target respondent magnitude across datasets"
+                (mutantWith <> mutantWithout)
+        | _ -> expect "probe evaluations succeeded" false
 ]
 
 let caseNames: string list = cases |> List.map _.Name

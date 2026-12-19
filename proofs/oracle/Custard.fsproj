@@ -14,6 +14,7 @@
     <Compile Include="TaintFlow.fs" />
     <Compile Include="RetrievalAlgebra.fs" />
     <Compile Include="ModelInput.fs" />
+    <Compile Include="ReleaseGridNoninterference.fs" />
   </ItemGroup>
 </Project>
 

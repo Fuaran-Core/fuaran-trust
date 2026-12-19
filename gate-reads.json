@@ -8,6 +8,7 @@
   "builds": [
     "Fuaran.Trust.slnx",
     "src/Fuaran.Trust/Fuaran.Trust.fsproj",
+    "src/Fuaran.Trust.Room/Fuaran.Trust.Room.fsproj",
     "proofs/oracle/Custard.fsproj",
     "tests/Fuaran.Trust.Tests/Fuaran.Trust.Tests.fsproj",
     "tests/Fuaran.Trust.Tests/Fable/Fuaran.Trust.Tests.Fable.fsproj",

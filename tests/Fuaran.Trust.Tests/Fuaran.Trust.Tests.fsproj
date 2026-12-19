@@ -18,6 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Fuaran.Trust/Fuaran.Trust.fsproj" />
+    <ProjectReference Include="../../src/Fuaran.Trust.Room/Fuaran.Trust.Room.fsproj" />
     <ProjectReference Include="../../proofs/oracle/Custard.fsproj" />
   </ItemGroup>
   <ItemGroup>

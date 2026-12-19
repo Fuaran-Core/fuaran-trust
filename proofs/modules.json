@@ -58,6 +58,15 @@
       "measuredSeconds": 3,
       "fastestSeconds": 2,
       "note": "Total scope-bound ModelInput smart constructors over DisclosedItem and transitive-citation-verified PassageVerdict witnesses, unforgable untrusted-document marker neutralisation, and ordered-block CallRequest projection. Proves admissible_by_construction, passage_citations_enforced_and_framing_unforgable, and joint_input_noninterference."
+    },
+    {
+      "module": "ReleaseGridNoninterference",
+      "kind": "extracted",
+      "opens": [],
+      "budgetSeconds": 20,
+      "measuredSeconds": 4,
+      "fastestSeconds": 2,
+      "note": "Pure Fact-free ReleaseGrid statistical noninterference evaluator over distinct respondent aggregation, k_min thresholds, exact-integer (n, k)-concentration dominance, pairwise overlapping tracker-differencing, and margin-rollup complementary suppression fixpoints. Proves primary_k_floor_and_dominance_sound, tracker_and_margin_fixpoint_sound, primary_suppressed_dataset_noninterference, tracker_residual_dataset_noninterference, and omitted_tracker_check_leaks_witness."
     }
   ]
 }

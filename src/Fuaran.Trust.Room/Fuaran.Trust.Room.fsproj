@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>Fuaran.Trust.Room</PackageId>
+    <Description>Fuaran.Trust.Room: pure, Fact-free, Fable-clean RFC 9180 HPKE (DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM) browser-to-room submission sealer with ECDSA-P256-SHA256 room-key binding and canonical AAD verification, paired with formally verified ReleaseGrid k-threshold, exact-integer (n, k)-concentration dominance, margin-rollup complement, and multi-query tracker-differencing statistical reconstruction defences.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>fsharp;fable;fuaran;trust;clean-room;hpke;rfc9180;webcrypto;privacy;noninterference</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="RoomTypes.fs" />
+    <Compile Include="RoomCodec.fs" />
+    <Compile Include="Hpke.fs" />
+    <Compile Include="RoomSealer.fs" />
+    <Compile Include="ReleaseGrid.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fuaran.Trust/Fuaran.Trust.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Fuaran.Core.Text" />
+    <PackageReference Include="Fuaran.Core.Wire" />
+    <PackageReference Include="Fable.Core" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

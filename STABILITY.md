@@ -4,18 +4,30 @@ The version record of `Fuaran.Trust`. Every package in this repository ships at 
 
 ## How a change moves the version
 
-The public surface is every public type, record field, union case, and module function in `Fuaran.Trust`, together with the canonical policy wire format (`fuaran-trust-sha256-v1`), content-addressing rules, and decision semantics in `spec/TRUST_SPEC.md`.
+The public surface is every public type, record field, union case, and module function in `Fuaran.Trust` and `Fuaran.Trust.Room`, together with the canonical policy wire format (`fuaran-trust-sha256-v1`), the clean-room envelope and `ReleaseGrid` wire format (`fuaran-trust-room-sha256-v1`), content-addressing rules, and decision semantics in `spec/TRUST_SPEC.md` and `spec/ROOM_PROTOCOL.md`.
 
-- **A new case on a closed union** (`TrustMode`, `TrustClassification`, `DisclosureVerdict`, `DisclosureRefusalReason`, `TrustFinding`, `CitationRef`, `PassageFraming`, `PassageVerdict`, `LogFieldOutcome`) breaks exhaustive pattern matches, and **a new field on a public record** (`TrustPolicyRule`, `DeclassificationRoutine`, `TrustPolicyDocument`, `EgressContext`, `PopulationStats`, `PopulationDisclosure`, `TrustNode`, `TaintCrossing`, `TaintOutcome`, `DisclosureEvaluation`, `TableWatermark`, `AdmittedPassage`, `RetrievalCandidate`, `NormalizedCandidate`, `DisclosedItem`, `ModelInput`, `RedactedCommitment`) breaks record construction. Both are breaking changes and advance the minor version while on `0.x`.
-- **A change to a canonical JSON encoding, content address, or decision verdict** for any already-specified input in `spec/TRUST_SPEC.md` or `corpus/` is breaking and is recorded in `DECISIONS.md`.
+- **A new case on a closed union** (`TrustMode`, `TrustClassification`, `DisclosureVerdict`, `DisclosureRefusalReason`, `TrustFinding`, `CitationRef`, `PassageFraming`, `PassageVerdict`, `LogFieldOutcome`, `RoomError`, `CellOutcome`) breaks exhaustive pattern matches, and **a new field on a public record** (`TrustPolicyRule`, `DeclassificationRoutine`, `TrustPolicyDocument`, `EgressContext`, `PopulationStats`, `PopulationDisclosure`, `TrustNode`, `TaintCrossing`, `TaintOutcome`, `DisclosureEvaluation`, `TableWatermark`, `AdmittedPassage`, `RetrievalCandidate`, `NormalizedCandidate`, `DisclosedItem`, `ModelInput`, `RedactedCommitment`, `RoomAad`, `RoomKeyBinding`, `RoomEnvelope`, `HpkeKeyPair`, `MarginRollup`, `ReleaseGridSpec`, `RespondentContribution`, `CellDataset`, `ReleasedCellSummary`, `EvaluatedCell`, `ReleaseGridEvaluation`) breaks record construction. Both are breaking changes and advance the minor version while on `0.x`.
+- **A change to a canonical JSON encoding, content address, or decision verdict** for any already-specified input in `spec/TRUST_SPEC.md`, `spec/ROOM_PROTOCOL.md`, or `corpus/` is breaking and is recorded in `DECISIONS.md`.
 - **A new function or module beside existing ones** is additive.
-- **A defect fix** bringing code into agreement with `spec/TRUST_SPEC.md` without altering public signatures moves the patch version.
+- **A defect fix** bringing code into agreement with `spec/TRUST_SPEC.md` or `spec/ROOM_PROTOCOL.md` without altering public signatures moves the patch version.
 
 An untagged draft slot carries additive work without advancing its version number.
 
+## 0.2.0
+
+A draft: not yet tagged or published. Adds `Fuaran.Trust.Room` alongside `Fuaran.Trust`:
+
+- **Browser-to-room RFC 9180 HPKE sealing and co-signed room-key commitment (`Fuaran.Trust.Room`)**: `RoomHash` (`fuaran-trust-room-sha256-v1`), `RoomAad`, `RoomKeyBinding`, `RoomEnvelope`, `HpkeKeyPair`, `RoomError`, `RoomCodec`, `Hpke` (`DHKEM(P-256, HKDF-SHA256)` `0x0010`, `HKDF-SHA256` `0x0001`, `AES-256-GCM` `0x0002` in Base mode `0x00`, explicit `secp256r1` point validation, RFC 9180 §7.1.3 `deriveKeyPair`, `ECDSA-P256-SHA256` IEEE P1363 authority signatures, and browser `SubtleCrypto` async operations), and fail-closed `RoomSealer` (`signKeyBinding`, `verifyKeyBinding`, `verifyAadAgainstBinding`, `seal`, `sealDeterministic`, `sealUtf8`, `sealForGrid`, `sealAsync`, `openEnvelope`, `openEnvelopeUtf8`, `openEnvelopeAsync`).
+- **`ReleaseGrid` statistical reconstruction defences**: `MarginRollup`, `ReleaseGridSpec`, `RespondentContribution`, `CellDataset`, `ReleasedCellSummary`, `CellOutcome` (uniform `Withheld` marker), `EvaluatedCell`, `ReleaseGridEvaluation`, and `ReleaseGrid` (`isDominated`, `hasTrackerConflict`, `evaluate`) enforcing distinct respondent grouping, $k_{\min}$ thresholds, exact-integer $(n, k)$-concentration dominance, pairwise overlapping tracker-differencing, and margin-rollup complementary suppression fixpoints.
+- **Protocol specification, attack corpus, and F\* noninterference proof**: `spec/ROOM_PROTOCOL.md`, `corpus/room/hpke-and-aad.json` and `corpus/room/release-grid-attacks.json` cross-host conformance suites, and Custard-extracted `proofs/ReleaseGridNoninterference.fst` held to `.NET 10` and `Fable 5 / Node 22` by `Proofs.Oracle` and `Proofs.Ladder`.
+
+Dependencies:
+- `Fuaran.Trust`: `FSharp.Core` `10.1.300`, `Fuaran.Core.Text` `0.48.0`, `Fuaran.Core.Wire` `0.48.0`, `Fuaran.Policy` `0.1.0`, and `Fuaran.AI` `0.1.0` alone (zero `Fuaran.Facts` dependency); Fable-clean (`fable/` sources packed).
+- `Fuaran.Trust.Room`: `FSharp.Core` `10.1.300`, `Fuaran.Core.Text` `0.48.0`, `Fuaran.Core.Wire` `0.48.0`, and `Fuaran.Trust` `0.2.0` alone (zero `Fuaran.Facts` dependency); Fable-clean (`fable/` sources packed).
+
 ## 0.1.0
 
-A draft: not yet tagged or published. First cut of `Fuaran.Trust`:
+First published cut of `Fuaran.Trust`:
 
 - **Governance policy document and canonical wire codec (`fuaran-trust-sha256-v1`)**: `TrustHash`, `TrustMode`, `TrustPolicyRule`, `DeclassificationRoutine`, `TrustPolicyDocument`, and `TrustCodec` (`validateDocument`, `normalizeDocument`, `encodeDocument`, `decodeDocument`, `parseDocument`, `renderCanonical`, `contentHash`), pure data with zero function-typed resolvers and fail-closed validation.
 - **Disclosure and population fold**: `TrustClassification` (`Surfaceable`, `Internal`, `Restricted`), `EgressContext`, `DisclosureVerdict`, `DisclosureRefusalReason`, `DisclosureEgress` (`evaluate`, `evaluateDetailed`), and generic `PopulationDisclosure` (`fold`, `valuesWithheld`, `existenceOnly`, `disclosedStats`).

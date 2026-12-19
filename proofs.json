@@ -1,7 +1,7 @@
 {
   "kind": "proofs",
   "subject": "Fuaran.Trust",
-  "$comment": "The repository's claims ladder, as data: what is proved, what is tested, what is assumed, and what is policy. Each row states what it claims in `statement` and what it does not cover in `boundary`. Authored by hand; the Proofs.Ladder family in tests/Fuaran.Trust.Tests/Ladder.fs holds every row to the tree across all four models (DisclosureFold.fst, TaintFlow.fst, RetrievalAlgebra.fst, ModelInput.fst), with nine go-red mutation cases beside each rule.",
+  "$comment": "The repository's claims ladder, as data: what is proved, what is tested, what is assumed, and what is policy. Each row states what it claims in `statement` and what it does not cover in `boundary`. Authored by hand; the Proofs.Ladder family in tests/Fuaran.Trust.Tests/Ladder.fs holds every row to the tree across all five models (DisclosureFold.fst, TaintFlow.fst, RetrievalAlgebra.fst, ModelInput.fst, ReleaseGridNoninterference.fst), with nine go-red mutation cases beside each rule.",
   "claims": [
     {
       "id": "disclosure-fail-closed-and-viewer-monotone",
@@ -132,9 +132,69 @@
       }
     },
     {
+      "id": "release-grid-dominance-tracker-and-noninterference",
+      "level": "proved",
+      "statement": "Invalid `ReleaseGridSpec` or dataset inputs fail closed (`GRefused`), and every released cell strictly satisfies `rs_distinct_count >= rg_k_min` and exact-integer non-dominance `top_n_sum * rg_scale_denom <= rs_total_magnitude * rg_max_share_num` (`primary_k_floor_and_dominance_sound`); the monotone fixpoint terminates at a stationary set within `len rg_cell_ids` steps with zero overlapping pairwise tracker conflicts and zero single-hole or all-children margin rollup leaks (`tracker_and_margin_fixpoint_sound`); any two datasets differing on individuals or magnitudes inside $k$-suppressed, $(n, k)$-dominated, or tracker-differenced residual cells (`|S_1 △ S_2| < rg_k_min`) emit identical released summaries and identical uniform `CWithheld` markers (`primary_suppressed_dataset_noninterference`, `tracker_residual_dataset_noninterference`); whereas omitting tracker differencing leaks exact individual magnitudes (`omitted_tracker_check_leaks_witness`).",
+      "boundary": "Covers `Fuaran.Trust.Room.ReleaseGrid.evaluate` over pre-committed cell lattices and additive margin rollups. Cryptographic RFC 9180 HPKE confidentiality and ECDSA-P256-SHA256 authority key-binding security rely on NIST P-256 ECDH/ECDSA, HKDF-SHA256, and AES-256-GCM assumptions and cross-host conformance (`room-hpke-crypto-assumptions`).",
+      "evidence": {
+        "theorem": "primary_suppressed_dataset_noninterference",
+        "supporting": [
+          "mem_add_unique",
+          "mem_union_texts",
+          "subset_elim",
+          "subset_intro",
+          "subset_refl",
+          "step_suppress_monotone",
+          "fixpoint_loop_monotone",
+          "mem_filter_not_in",
+          "mem_filter_in",
+          "mem_insert_sorted",
+          "mem_sort_unique",
+          "pick_smallest_in_candidates",
+          "rollup_addition_in_cells",
+          "margin_additions_in_cells",
+          "tracker_additions_in_unsup",
+          "step_suppress_in_cells",
+          "step_preserves_subset_cells",
+          "count_unsuppressed_monotone",
+          "count_unsuppressed_strict_decrease",
+          "not_subset_decreases_unsuppressed",
+          "count_unsuppressed_le_len",
+          "primary_subset_cells",
+          "fixpoint_reaches_stationary",
+          "mem_primary_iff",
+          "project_cell_sound",
+          "primary_k_floor_and_dominance_sound",
+          "exists_conflict_implies_any",
+          "conflict_in_tracker_additions",
+          "rollup_addition_in_margin_additions",
+          "find_outcome_exact",
+          "non_empty_unsup_when_one_sup",
+          "all_unsup_when_zero_sup",
+          "tracker_and_margin_fixpoint_sound",
+          "aggs_agree_outside_elim",
+          "aggs_agree_outside_monotone",
+          "any_tracker_conflict_blind",
+          "tracker_additions_blind",
+          "pick_smallest_loop_blind",
+          "rollup_addition_blind",
+          "margin_additions_blind",
+          "step_blind_to_suppressed",
+          "fixpoint_blind_to_suppressed",
+          "project_outcomes_blind",
+          "same_primary_gives_equal_primary_list",
+          "same_primary_gives_aggs_agree",
+          "tracker_residual_dataset_noninterference",
+          "omitted_tracker_check_leaks_witness"
+        ],
+        "model": "proofs/ReleaseGridNoninterference.fst",
+        "prover": "proofs/proofs-kit.json"
+      }
+    },
+    {
       "id": "trust-oracle-differential",
       "level": "tested",
-      "statement": "All four Custard-extracted F* modules (`DisclosureFold`, `TaintFlow`, `RetrievalAlgebra`, `ModelInput`) and `Fuaran.Trust` produce identical verdicts, population folds, inherited taint labels, pre-normalisation scores, `TopK` selections, neutralised passage frames, and `ModelInput` assemblies across deterministic fixtures and three seeded scenario suites (`20261219`, `4099`, `73`) on both .NET and Fable/Node, and four perturbed evaluator mutants are caught.",
+      "statement": "All five Custard-extracted F* modules (`DisclosureFold`, `TaintFlow`, `RetrievalAlgebra`, `ModelInput`, `ReleaseGridNoninterference`), `Fuaran.Trust`, and `Fuaran.Trust.Room` produce identical verdicts, population folds, inherited taint labels, pre-normalisation scores, `TopK` selections, neutralised passage frames, `ModelInput` assemblies, and `ReleaseGrid` suppression outcomes across deterministic fixtures and three seeded scenario suites (`20261219`, `4099`, `73`) on both .NET and Fable/Node, and perturbed evaluator mutants (including omitted tracker differencing) are caught.",
       "boundary": "Tests finite corpus vectors and three deterministic pseudo-random scenario seeds rather than unbounded inputs.",
       "evidence": {
         "family": "Proofs.Oracle",
@@ -143,10 +203,12 @@
           "the extracted TaintFlow oracle and Fuaran.Trust agree across multi-party, version-narrowed, and AdHocDerived derivation graphs",
           "the extracted RetrievalAlgebra oracle and Fuaran.Trust agree on pre-normalisation scores and TopK order across adversarial pools",
           "the extracted ModelInput oracle and Fuaran.Trust agree on scope-bound item/passage admission, untrusted framing, and CallRequest projection",
+          "the extracted ReleaseGridNoninterference oracle and Fuaran.Trust.Room agree across k-floor, exact-integer dominance, margin-rollup complement, and tracker-differencing attacks",
           "all four extracted Custard oracles and Fuaran.Trust agree over generated governance scenarios, seed 20261219",
           "all four extracted Custard oracles and Fuaran.Trust agree over generated governance scenarios, seed 4099",
           "all four extracted Custard oracles and Fuaran.Trust agree over generated governance scenarios, seed 73",
-          "the differential fails perturbed evaluators (lenient unknown policy, AdHocDerived cleared on routine, post-normalisation score leak, or cross-scope passage)"
+          "the differential fails perturbed evaluators (lenient unknown policy, AdHocDerived cleared on routine, post-normalisation score leak, or cross-scope passage)",
+          "the extracted ReleaseGridNoninterference oracle rejects a perturbed ReleaseGrid evaluator that omits pairwise tracker differencing"
         ],
         "host": "tests/Fuaran.Trust.Tests/Shared/TrustDifferential.fs",
         "model": "proofs/DisclosureFold.fst",
@@ -214,10 +276,21 @@
       }
     },
     {
+      "id": "room-hpke-crypto-assumptions",
+      "level": "assumed",
+      "statement": "RFC 9180 Base-mode HPKE (`DHKEM(P-256, HKDF-SHA256)`, `HKDF-SHA256`, `AES-256-GCM`) and `ECDSA-P256-SHA256` room-key authority binding rely on standard hardness assumptions of `secp256r1` ECDH/ECDSA, SHA-256 collision/PRF security, AES-256-GCM IND-CCA2/INT-CTXT security, high-entropy CSPRNG ephemeral randomness on the host runtime, and secrecy of the room recipient and authority private keys.",
+      "boundary": "`ReleaseGridNoninterference.fst` formally proves statistical release noninterference; HPKE and ECDSA cryptographic wire parity are verified across `.NET 10` and `Fable / Node` (`SubtleCrypto` and `node:crypto`) against `corpus/room/hpke-and-aad.json`.",
+      "class": "host-premise",
+      "closes": "permanent",
+      "evidence": {
+        "assumption": "host runtimes (.NET System.Security.Cryptography, Node crypto, browser SubtleCrypto) implement NIST P-256 ECDH/ECDSA, SHA-256, AES-256-GCM, and CSPRNG ephemerals securely while authority and room private keys remain secret"
+      }
+    },
+    {
       "id": "governance-is-one-hash-and-fact-free",
       "level": "policy",
-      "statement": "`Fuaran.Trust` takes governance solely as a pure, content-addressed `TrustPolicyDocument` (`fuaran-trust-sha256-v1`) with ordered data viewer levels, fail-closed unknown-condition refusal, pinned `corpus/` semantics, and zero `Fuaran.Facts` dependency.",
-      "boundary": "Recorded in `DECISIONS.md` (D1, D2, D3, D4, D5, D6, D7, D8) and `spec/TRUST_SPEC.md`.",
+      "statement": "`Fuaran.Trust` and `Fuaran.Trust.Room` take governance and clean-room rules solely as pure, content-addressed documents (`fuaran-trust-sha256-v1` and `fuaran-trust-room-sha256-v1`) with fail-closed unknown-condition and AAD-mismatch refusal, pinned `corpus/` semantics, and zero `Fuaran.Facts` dependency.",
+      "boundary": "Recorded in `DECISIONS.md` (D1 through D9), `spec/TRUST_SPEC.md`, and `spec/ROOM_PROTOCOL.md`.",
       "evidence": {
         "document": "DECISIONS.md"
       }

@@ -56,7 +56,8 @@ function Stop-OnFailure([string] $Name) {
 }
 
 $packages = @(
-    'Fuaran.Trust'
+    'Fuaran.Trust',
+    'Fuaran.Trust.Room'
 )
 
 # 1. tools

@@ -5,7 +5,9 @@
     "policy-hashes.json",
     "disclosure-and-fold.json",
     "taint-and-budgets.json",
-    "retrieval-and-model-input.json"
+    "retrieval-and-model-input.json",
+    "room/hpke-and-aad.json",
+    "room/release-grid-attacks.json"
   ],
   "requiredTags": [
     "hash:canonical-roundtrip",
@@ -37,6 +39,18 @@
     "retrieval:pre-normalisation-noninterference",
     "model-input:scope-and-framing",
     "redaction:rfc4231-hmac-sha256",
-    "redaction:keyed-commitment"
+    "redaction:keyed-commitment",
+    "room:rfc9180-dhkem-p256-kat",
+    "room:hpke-cross-host-seal-open",
+    "room:aad-tamper-fail-closed",
+    "room:key-binding-authority-ecdsa",
+    "room:key-binding-digest-mismatch",
+    "room:epoch-window-enforced",
+    "room:release-grid-k-threshold",
+    "room:release-grid-multi-row-respondent",
+    "room:release-grid-nk-dominance-exact",
+    "room:release-grid-margin-rollup-complement",
+    "room:release-grid-2d-margin-cascade",
+    "room:release-grid-tracker-differencing"
   ]
 }

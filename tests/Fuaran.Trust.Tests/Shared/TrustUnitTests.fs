@@ -7,6 +7,7 @@ module Fuaran.Trust.Tests.TrustUnitTests
 open Fuaran.Core
 open Fuaran.AI
 open Fuaran.Trust
+open Fuaran.Trust.Room
 open Fuaran.Trust.Tests.Check
 
 let private samplePolicy: TrustPolicyDocument = {
@@ -198,4 +199,195 @@ let cases: Case list = [
                 expect "distinct fieldIds produce distinct commitments (domain-framed)" (c1 <> cDifferentField)
             | _ -> expect "commit calls succeeded" false
         | _ -> expect "16+ byte keys accepted" false
+
+    case
+        "Fuaran.Trust.Room: P-256 curve point/scalar validation, closed-object wire codecs, and large-integer dominance exactness"
+    <| fun expect ->
+        // Off-curve 65-byte point (0x04 || 1 || 1 does not satisfy y^2 = x^3 - 3x + b mod p)
+        let offCurve = Array.zeroCreate<byte> 65
+        offCurve.[0] <- 0x04uy
+        offCurve.[32] <- 0x01uy
+        offCurve.[64] <- 0x01uy
+        expect "off-curve P-256 public key rejected" (Result.isError (Hpke.validatePublicKey offCurve))
+
+        let compressed = Array.zeroCreate<byte> 33
+        compressed.[0] <- 0x02uy
+        expect "compressed 33-byte point rejected" (Result.isError (Hpke.validatePublicKey compressed))
+
+        let zeroScalar = Array.zeroCreate<byte> 32
+        expect "zero private scalar rejected" (Result.isError (Hpke.validatePrivateKey zeroScalar))
+
+        let maxBytesScalar = Array.create 32 0xFFuy
+        expect "scalar >= curve order n rejected" (Result.isError (Hpke.validatePrivateKey maxBytesScalar))
+
+        // Closed-object rejection on ReleaseGridSpec
+        let unknownFieldGrid =
+            """{"cellIds":["c1"],"dominanceN":1,"extra":true,"formatVersion":1,"gridId":"g1","kMin":2,"maxShareNumerator":1,"rollups":[],"scaleDenominator":2}"""
+
+        expect "unknown field in ReleaseGridSpec rejected" (Result.isError (RoomCodec.parseGridSpec unknownFieldGrid))
+
+        let parentInChildrenGrid =
+            """{"cellIds":["c1","c2"],"dominanceN":1,"formatVersion":1,"gridId":"g1","kMin":2,"maxShareNumerator":1,"rollups":[{"childCellIds":["c1","c2"],"parentCellId":"c1"}],"scaleDenominator":2}"""
+
+        expect
+            "parent appearing in its own childCellIds rejected"
+            (Result.isError (RoomCodec.parseGridSpec parentInChildrenGrid))
+
+        // Large safe-JSON-integer exact dominance arithmetic (would overflow 64-bit signed multiplication without bigint)
+        let largeSpec: ReleaseGridSpec = {
+            FormatVersion = 1
+            GridId = "grid-large-exact"
+            KMin = 3
+            DominanceN = 1
+            MaxShareNumerator = 800000000000000L
+            ScaleDenominator = 1000000000000000L
+            CellIds = [ "exact-bound"; "over-bound" ]
+            Rollups = []
+        }
+
+        let largeDataset: CellDataset list = [
+            {
+                CellId = "exact-bound"
+                Contributions = [
+                    {
+                        RespondentId = "r1"
+                        Magnitude = 800000000000000L
+                    }
+                    {
+                        RespondentId = "r2"
+                        Magnitude = 100000000000000L
+                    }
+                    {
+                        RespondentId = "r3"
+                        Magnitude = 100000000000000L
+                    }
+                ]
+            }
+            {
+                CellId = "over-bound"
+                Contributions = [
+                    {
+                        RespondentId = "r1"
+                        Magnitude = 800000000000001L
+                    }
+                    {
+                        RespondentId = "r2"
+                        Magnitude = 100000000000000L
+                    }
+                    {
+                        RespondentId = "r3"
+                        Magnitude = 99999999999999L
+                    }
+                ]
+            }
+        ]
+
+        match ReleaseGrid.evaluate largeSpec largeDataset with
+        | Error err -> expect ("large dominance evaluation failed: " + RoomError.describe err) false
+        | Ok eval ->
+            let expected = [
+                {
+                    CellId = "exact-bound"
+                    Outcome =
+                        CellOutcome.Released {
+                            DistinctCount = 3
+                            TotalMagnitude = 1000000000000000L
+                        }
+                }
+                {
+                    CellId = "over-bound"
+                    Outcome = CellOutcome.Withheld
+                }
+            ]
+
+            equal expect "large exact-integer dominance boundary" expected eval.Cells
+
+    caseAsync
+        "Fuaran.Trust.Room: async WebCrypto/host sealer and synchronous opener inter-operate bidirectionally and fail closed on AAD or grid mismatch"
+    <| fun expect -> async {
+        match Hpke.generateKeyPair (), Hpke.generateKeyPair () with
+        | Ok authKp, Ok roomKp ->
+            let gridSpec: ReleaseGridSpec = {
+                FormatVersion = 1
+                GridId = "grid-async-interop"
+                KMin = 3
+                DominanceN = 1
+                MaxShareNumerator = 75L
+                ScaleDenominator = 100L
+                CellIds = [ "all"; "slice-a"; "slice-b" ]
+                Rollups = [
+                    {
+                        ParentCellId = "all"
+                        ChildCellIds = [ "slice-a"; "slice-b" ]
+                    }
+                ]
+            }
+
+            let otherGrid: ReleaseGridSpec = { gridSpec with KMin = 5 }
+
+            match
+                RoomCodec.gridContentHash gridSpec,
+                RoomHash.computeCanonical """{"comp":"v1"}""",
+                RoomHash.computeCanonical """{"schema":"v1"}"""
+            with
+            | Ok gridDigest, Ok compDigest, Ok cohortDigest ->
+                match
+                    RoomSealer.signKeyBinding
+                        authKp.PrivateKey
+                        "key-async-01"
+                        roomKp.PublicKey
+                        compDigest
+                        gridDigest
+                        cohortDigest
+                        1L
+                        5L
+                with
+                | Error e -> expect ("signKeyBinding failed: " + RoomError.describe e) false
+                | Ok binding ->
+                    let aad: RoomAad = {
+                        RoomCompositionDigest = compDigest
+                        ReleaseGridDigest = gridDigest
+                        CohortSchemaDigest = cohortDigest
+                        Epoch = 3L
+                    }
+
+                    let payload = [| 10uy; 20uy; 30uy; 40uy; 50uy |]
+
+                    // 1. Async seal (browser WebCrypto SubtleCrypto on Fable) -> synchronous open
+                    let! asyncEnvRes = RoomSealer.sealAsync authKp.PublicKey binding aad payload
+
+                    match asyncEnvRes with
+                    | Error e -> expect ("sealAsync failed: " + RoomError.describe e) false
+                    | Ok asyncEnv ->
+                        match RoomSealer.openEnvelope authKp.PublicKey binding roomKp.PrivateKey aad asyncEnv with
+                        | Error e -> expect ("sync open of async-sealed envelope failed: " + RoomError.describe e) false
+                        | Ok dec1 -> equal expect "async seal -> sync open bytes" payload dec1
+
+                    // 2. Synchronous seal -> async open (browser WebCrypto SubtleCrypto on Fable)
+                    match RoomSealer.seal authKp.PublicKey binding aad payload with
+                    | Error e -> expect ("sync seal failed: " + RoomError.describe e) false
+                    | Ok syncEnv ->
+                        let! asyncOpenRes =
+                            RoomSealer.openEnvelopeAsync authKp.PublicKey binding roomKp.PrivateKey aad syncEnv
+
+                        match asyncOpenRes with
+                        | Error e -> expect ("async open of sync-sealed envelope failed: " + RoomError.describe e) false
+                        | Ok dec2 -> equal expect "sync seal -> async open bytes" payload dec2
+
+                        // 3. Tampered AAD fails closed on async open
+                        let badAad = { aad with Epoch = 4L }
+                        let tamperedEnv = { syncEnv with Aad = badAad }
+
+                        let! badOpenRes =
+                            RoomSealer.openEnvelopeAsync authKp.PublicKey binding roomKp.PrivateKey badAad tamperedEnv
+
+                        expect "async open rejects tampered AAD" (Result.isError badOpenRes)
+
+                    // 4. sealForGrid rejects mismatched ReleaseGridSpec before sealing
+                    expect
+                        "sealForGrid rejects mismatched ReleaseGridSpec"
+                        (Result.isError (RoomSealer.sealForGrid authKp.PublicKey binding otherGrid aad payload))
+            | _ -> expect "hash setup succeeded" false
+        | _ -> expect "keypair generation succeeded" false
+    }
 ]

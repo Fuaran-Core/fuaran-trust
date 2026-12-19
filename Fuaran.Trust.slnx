@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Fuaran.Trust/Fuaran.Trust.fsproj" />
+    <Project Path="src/Fuaran.Trust.Room/Fuaran.Trust.Room.fsproj" />
   </Folder>
   <Folder Name="/proofs/">
     <Project Path="proofs/oracle/Custard.fsproj" />
