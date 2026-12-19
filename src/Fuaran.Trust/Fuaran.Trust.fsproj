@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>Fuaran.Trust</PackageId>
+    <Description>Fuaran.Trust: pure, formally verified governance evaluators for disclosure, population folding, taint propagation with monotone ad-hoc scratch taint, pre-normalisation retrieval admission, PassageVerdict-guarded ModelInput over Fuaran.AI, and RFC 2104 HMAC-SHA256 session-log redaction over content-addressed policy documents (fuaran-trust-sha256-v1). Fact-free and Fable-clean.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>fsharp;fable;fuaran;trust;disclosure;taint;governance;retrieval;ai</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Types.fs" />
+    <Compile Include="Codec.fs" />
+    <Compile Include="Disclosure.fs" />
+    <Compile Include="Taint.fs" />
+    <Compile Include="Retrieval.fs" />
+    <Compile Include="ModelInput.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Fuaran.Core.Text" />
+    <PackageReference Include="Fuaran.Core.Wire" />
+    <PackageReference Include="Fuaran.Policy" />
+    <PackageReference Include="Fuaran.AI" />
+  </ItemGroup>
+</Project>

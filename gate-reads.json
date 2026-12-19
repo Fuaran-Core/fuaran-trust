@@ -5,6 +5,13 @@
     "**"
   ],
   "notRead": [],
-  "builds": [],
+  "builds": [
+    "Fuaran.Trust.slnx",
+    "src/Fuaran.Trust/Fuaran.Trust.fsproj",
+    "proofs/oracle/Custard.fsproj",
+    "tests/Fuaran.Trust.Tests/Fuaran.Trust.Tests.fsproj",
+    "tests/Fuaran.Trust.Tests/Fable/Fuaran.Trust.Tests.Fable.fsproj",
+    "tests/Fuaran.Trust.Tests/Node/Fuaran.Trust.Tests.Node.fsproj"
+  ],
   "notBuilt": []
 }

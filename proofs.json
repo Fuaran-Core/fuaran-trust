@@ -1,0 +1,226 @@
+{
+  "kind": "proofs",
+  "subject": "Fuaran.Trust",
+  "$comment": "The repository's claims ladder, as data: what is proved, what is tested, what is assumed, and what is policy. Each row states what it claims in `statement` and what it does not cover in `boundary`. Authored by hand; the Proofs.Ladder family in tests/Fuaran.Trust.Tests/Ladder.fs holds every row to the tree across all four models (DisclosureFold.fst, TaintFlow.fst, RetrievalAlgebra.fst, ModelInput.fst), with nine go-red mutation cases beside each rule.",
+  "claims": [
+    {
+      "id": "disclosure-fail-closed-and-viewer-monotone",
+      "level": "proved",
+      "statement": "Any invalid policy document, undeclared or empty surface, undeclared purpose, undeclared viewer level, `CInternal` classification, unknown or empty `CRestricted` policy reference, unpermitted surface or purpose, missing required viewer level, or insufficient viewer privilege index in `pd_viewer_levels` always evaluates to `VNotDisclosable`; and raising a viewer's index in `pd_viewer_levels` monotonically preserves every `VDisclosable` verdict.",
+      "boundary": "Applies to pure policy-document egress evaluation (`evaluate_doc`) in `proofs/DisclosureFold.fst`. That a host calls `DisclosureEgress.evaluate` at every egress boundary with the active policy document is a host obligation (`host-invokes-gate-with-active-policy`).",
+      "evidence": {
+        "theorem": "fail_closed_unknown_vocabulary",
+        "supporting": [
+          "invalid_doc_refuses",
+          "undeclared_surface_refuses",
+          "undeclared_purpose_refuses",
+          "undeclared_viewer_refuses",
+          "internal_always_refuses",
+          "unknown_policy_refuses",
+          "viewer_level_monotone"
+        ],
+        "model": "proofs/DisclosureFold.fst",
+        "prover": "proofs/proofs-kit.json"
+      }
+    },
+    {
+      "id": "population-fold-no-undisclosed-and-count-only",
+      "level": "proved",
+      "statement": "Across any item ranking and total verdict function, zero item with a `VNotDisclosable` verdict enters `pd_disclosable` (`no_undisclosed_output`), every disclosed pair `(rank, item)` preserves `item`'s exact one-based rank (`ranks_preserved`), `pd_withheld_count` and `pd_withheld_by_policy` depend solely on the verdict sequence and never consult withheld values or identifiers (`withheld_is_count_only`, `withheld_blind_to_values`), summary magnitudes (`st_min`, `st_max`, `st_mean`) are removed if and only if `pd_withheld_count > 0` (`magnitudes_absent_iff_withheld`), and rankings agreeing on disclosable items and verdicts yield identical `population_disclosure` records (`verdict_noninterference`).",
+      "boundary": "Covers `PopulationDisclosure.fold` and `disclosedStats`; pre-computed store summary magnitudes are suppressed when any member is withheld, never recomputed over the subset.",
+      "evidence": {
+        "theorem": "no_undisclosed_output",
+        "supporting": [
+          "judge_disclosable_sound",
+          "nth_of_drop",
+          "drop_step",
+          "judge_ranks_sound",
+          "ranks_preserved",
+          "withheld_refs_eq_verdicts",
+          "withheld_is_count_only",
+          "withheld_blind_to_values",
+          "magnitudes_absent_iff_withheld",
+          "disclosable_slice_eq",
+          "verdict_noninterference"
+        ],
+        "model": "proofs/DisclosureFold.fst",
+        "prover": "proofs/proofs-kit.json"
+      }
+    },
+    {
+      "id": "taint-lattice-version-and-conjunction-laws",
+      "level": "proved",
+      "statement": "The product taint-label lattice `(tl_refs, tl_ad_hoc)` satisfies associativity, two-sided `bottom` identity, commutativity, idempotence, and least-upper-bound laws (`taint_lattice_laws`); a version-narrowed declassification routine clears nothing when crossed at `ONone` or an unnamed version (`unnamed_version_clears_nothing`), while an unnarrowed routine decides identically across all versions (`unnarrowed_is_version_blind`); unknown policies never clear and contributor-scoped policies clear solely under routines naming that party (`multi_party_scope_conjunction`); and `AdHocDerived` scratch taint propagates monotonically across joins and routines without ever clearing (`ad_hoc_monotone_propagation`).",
+      "boundary": "Covers `TaintLabel`, `RoutineEntitlement.clears`, and derivation-tree taint propagation in `proofs/TaintFlow.fst`. Whether an approved mathematical operation genuinely loses individual-record attribution is a domain policy responsibility (`declassification-routine-domain-soundness`).",
+      "evidence": {
+        "theorem": "multi_party_scope_conjunction",
+        "supporting": [
+          "mem_append",
+          "append_nil",
+          "append_assoc",
+          "sub_refs_intro",
+          "sub_refs_elim",
+          "sub_label_refl",
+          "sub_label_trans",
+          "join_is_least",
+          "below_iff_sub",
+          "taint_lattice_laws",
+          "filter_not_unnamed",
+          "mem_filter_not",
+          "unnamed_version_clears_nothing",
+          "unnarrowed_is_version_blind",
+          "surviving_ref_in_tree",
+          "surviving_ref_in_list",
+          "ad_hoc_tree_exact",
+          "ad_hoc_list_exact",
+          "ad_hoc_monotone_propagation"
+        ],
+        "model": "proofs/TaintFlow.fst",
+        "prover": "proofs/proofs-kit.json"
+      }
+    },
+    {
+      "id": "retrieval-pre-normalisation-score-noninterference",
+      "level": "proved",
+      "statement": "Filtering retrieval candidates by scope-matched `PassageVerdict` strictly before min-max score normalisation, floor thresholding, and `TopK` truncation guarantees that every returned candidate belongs to `target_scope` with normalized rational score in `[0, 1]` and count at most `max 0 top_k` (`admitted_only_and_bounded_topk`), that all returned ids, rankings, and normalized scores are invariant to inserting, deleting, or rescoring any inadmissible candidates (`admission_score_noninterference`, `insert_inadmissible_invariant`), whereas post-normalisation filtering leaks outlier scores (`post_normalisation_side_channel_witness`).",
+      "boundary": "Models exact rational min-max normalisation `(s - minS) / (maxS - minS)` over integer scores; IEEE-754 double-precision parity on `.NET` and JavaScript is verified by `trust-oracle-differential`.",
+      "evidence": {
+        "theorem": "admission_score_noninterference",
+        "supporting": [
+          "admit_pool_all_admitted",
+          "insert_preserves_admitted",
+          "sort_preserves_admitted",
+          "widen_bounds_list",
+          "min_acc_le",
+          "max_acc_ge",
+          "min_max_encloses",
+          "map_normalize_valid",
+          "filter_floor_valid",
+          "take_top_k_valid_and_bounded",
+          "admitted_only_and_bounded_topk",
+          "admit_pool_append",
+          "insert_inadmissible_invariant",
+          "post_normalisation_side_channel_witness"
+        ],
+        "model": "proofs/RetrievalAlgebra.fst",
+        "prover": "proofs/proofs-kit.json"
+      }
+    },
+    {
+      "id": "model-input-admissible-and-joint-noninterfering",
+      "level": "proved",
+      "statement": "`empty_input`, `try_add_item`, `try_add_passage`, and `assemble_joint` enforce `is_admissible_input` unconditionally across both structured `disclosed_item` values and `passage_verdict`-guarded passages bound to `mi_scope` (`admissible_by_construction`); `eval_passage_candidate` admits only when own verdict and all citation verdicts are `VDisclosable` while `neutralise_code_units` strips all `0x27E6` and `0x27E7` marker brackets (`passage_citations_enforced_and_framing_unforgable`); and any two mixed `(items, passages)` pools agreeing on `mi_scope`-admissible members produce identical `model_input` values and identical `call_request` ordered blocks (`joint_input_noninterference`).",
+      "boundary": "Applies to `ModelInput` construction, untrusted framing neutralisation, and `Fuaran.AI.CallRequest` block projection. Model generation behaviour downstream of `CallRequest` lies outside formal model bounds.",
+      "evidence": {
+        "theorem": "joint_input_noninterference",
+        "supporting": [
+          "all_items_append",
+          "all_passages_append",
+          "try_add_item_preserves_admissible",
+          "try_add_passage_preserves_admissible",
+          "fold_items_preserves_admissible",
+          "fold_passages_preserves_admissible",
+          "admissible_by_construction",
+          "neutralise_excludes_markers",
+          "passage_citations_enforced_and_framing_unforgable",
+          "append_assoc",
+          "fold_items_exact",
+          "fold_passages_exact"
+        ],
+        "model": "proofs/ModelInput.fst",
+        "prover": "proofs/proofs-kit.json"
+      }
+    },
+    {
+      "id": "trust-oracle-differential",
+      "level": "tested",
+      "statement": "All four Custard-extracted F* modules (`DisclosureFold`, `TaintFlow`, `RetrievalAlgebra`, `ModelInput`) and `Fuaran.Trust` produce identical verdicts, population folds, inherited taint labels, pre-normalisation scores, `TopK` selections, neutralised passage frames, and `ModelInput` assemblies across deterministic fixtures and three seeded scenario suites (`20261219`, `4099`, `73`) on both .NET and Fable/Node, and four perturbed evaluator mutants are caught.",
+      "boundary": "Tests finite corpus vectors and three deterministic pseudo-random scenario seeds rather than unbounded inputs.",
+      "evidence": {
+        "family": "Proofs.Oracle",
+        "cases": [
+          "the extracted DisclosureFold oracle and Fuaran.Trust agree across policy vocabulary and population fold vectors",
+          "the extracted TaintFlow oracle and Fuaran.Trust agree across multi-party, version-narrowed, and AdHocDerived derivation graphs",
+          "the extracted RetrievalAlgebra oracle and Fuaran.Trust agree on pre-normalisation scores and TopK order across adversarial pools",
+          "the extracted ModelInput oracle and Fuaran.Trust agree on scope-bound item/passage admission, untrusted framing, and CallRequest projection",
+          "all four extracted Custard oracles and Fuaran.Trust agree over generated governance scenarios, seed 20261219",
+          "all four extracted Custard oracles and Fuaran.Trust agree over generated governance scenarios, seed 4099",
+          "all four extracted Custard oracles and Fuaran.Trust agree over generated governance scenarios, seed 73",
+          "the differential fails perturbed evaluators (lenient unknown policy, AdHocDerived cleared on routine, post-normalisation score leak, or cross-scope passage)"
+        ],
+        "host": "tests/Fuaran.Trust.Tests/Shared/TrustDifferential.fs",
+        "model": "proofs/DisclosureFold.fst",
+        "artifact": "proofs/oracle/DisclosureFold.fs",
+        "seeds": [
+          "20261219",
+          "4099",
+          "73"
+        ]
+      }
+    },
+    {
+      "id": "ladder-holds-to-the-tree",
+      "level": "tested",
+      "statement": "This claims ladder (`proofs.json`) is checked against the repository tree: every `proved` row's theorem and supporting declarations exist as top-level declarations of a model on the roster in `proofs/modules.json`, every `Lemma` across all four models is named by a `proved` row, every `tested` row's cases exist in its family, every `assumed` row states its assumption, class, and closure, and every named file exists, with nine go-red mutation fixtures verifying refusal.",
+      "boundary": "Checks structural alignment between `proofs.json` and the repository tree; prose accuracy remains a human review responsibility.",
+      "evidence": {
+        "family": "Proofs.Ladder",
+        "cases": [
+          "Proofs.Ladder: proofs.json agrees with this tree",
+          "Proofs.Ladder go-red: a theorem that is not declared is refused",
+          "Proofs.Ladder go-red: a lemma no row names is refused",
+          "Proofs.Ladder go-red: a level outside the closed set is refused",
+          "Proofs.Ladder go-red: a case the family does not hold is refused",
+          "Proofs.Ladder go-red: a family this tree does not hold is refused",
+          "Proofs.Ladder go-red: a model off the roster is refused",
+          "Proofs.Ladder go-red: an assumption with no class is refused",
+          "Proofs.Ladder go-red: a document that does not exist is refused",
+          "Proofs.Ladder go-red: an empty boundary is refused"
+        ],
+        "host": "tests/Fuaran.Trust.Tests/Ladder.fs"
+      }
+    },
+    {
+      "id": "host-invokes-gate-with-active-policy",
+      "level": "assumed",
+      "statement": "The host application invokes `Fuaran.Trust` evaluators at every egress door using the deployment's active `TrustPolicyDocument`, authenticated caller `ResolvedScope` and `ViewerLevel`, accurate `TableWatermark` snapshots, durable crossing-budget ledgers, and high-entropy (>= 16-byte) `CommitmentKey` secrets.",
+      "boundary": "`Fuaran.Trust` is a pure library and cannot force a host process to call it or protect host memory holding raw secrets.",
+      "class": "domain-obligation",
+      "closes": "permanent",
+      "evidence": {
+        "assumption": "every host egress boundary calls Fuaran.Trust with the active policy document, verified scope/viewer context, accurate watermark and budget snapshots, and cryptographic HMAC keys"
+      }
+    },
+    {
+      "id": "declassification-routine-domain-soundness",
+      "level": "assumed",
+      "statement": "Operations declared in `TrustPolicyDocument.DeclassificationRoutines` at their named `Versions` perform genuine information-losing aggregation or anonymisation acceptable to the contributor scopes listed in `AcceptedScopes`.",
+      "boundary": "`TaintFlow.fst` proves policy walls and entitlement narrowing, not statistical k-anonymity or differential privacy of host domain formulas.",
+      "class": "domain-obligation",
+      "closes": "permanent",
+      "evidence": {
+        "assumption": "host-authored operations registered as DeclassificationRoutines lose individual-record attribution as claimed by their Rationale"
+      }
+    },
+    {
+      "id": "extractor-and-compiler-trusted",
+      "level": "assumed",
+      "statement": "The extracted F# oracles (`proofs/oracle/*.fs`) are held byte for byte to a fresh F* Custard extraction; every proved row relies on F*, Z3, Custard's F# extraction backend, the F# compiler, and Fable/Node preserving program semantics.",
+      "boundary": "No machine check proves compiler or extractor correctness.",
+      "class": "premise",
+      "closes": "permanent",
+      "evidence": {
+        "assumption": "the F* prover, Z3, Custard F# extraction, the F# compiler, and Fable preserve program semantics"
+      }
+    },
+    {
+      "id": "governance-is-one-hash-and-fact-free",
+      "level": "policy",
+      "statement": "`Fuaran.Trust` takes governance solely as a pure, content-addressed `TrustPolicyDocument` (`fuaran-trust-sha256-v1`) with ordered data viewer levels, fail-closed unknown-condition refusal, pinned `corpus/` semantics, and zero `Fuaran.Facts` dependency.",
+      "boundary": "Recorded in `DECISIONS.md` (D1, D2, D3, D4, D5, D6, D7, D8) and `spec/TRUST_SPEC.md`.",
+      "evidence": {
+        "document": "DECISIONS.md"
+      }
+    }
+  ]
+}

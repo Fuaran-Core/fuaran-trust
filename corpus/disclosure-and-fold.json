@@ -1,0 +1,373 @@
+{
+  "suite": "disclosure-and-fold",
+  "formatVersion": 1,
+  "policy": {
+    "formatVersion": 1,
+    "documentId": "disclosure-corpus-v1",
+    "viewerLevels": [
+      "public",
+      "member",
+      "analyst",
+      "steward"
+    ],
+    "surfaces": [
+      "ui",
+      "api",
+      "ai_prompt",
+      "external_export"
+    ],
+    "purposes": [
+      "interactive",
+      "reporting",
+      "audit"
+    ],
+    "adHocPermittedSurfaces": [],
+    "policies": {
+      "analyst-ui": {
+        "policyRef": "analyst-ui",
+        "mode": "plain",
+        "permittedSurfaces": [
+          "ui",
+          "ai_prompt"
+        ],
+        "permittedPurposes": [
+          "interactive",
+          "reporting"
+        ],
+        "minimumViewerLevel": "analyst"
+      },
+      "steward-audit": {
+        "policyRef": "steward-audit",
+        "mode": "taintPropagating",
+        "permittedSurfaces": [
+          "api"
+        ],
+        "permittedPurposes": [
+          "audit"
+        ],
+        "minimumViewerLevel": "steward",
+        "contributorScope": "party-alpha"
+      },
+      "public-api": {
+        "policyRef": "public-api",
+        "mode": "plain",
+        "permittedSurfaces": [
+          "ui",
+          "api"
+        ]
+      }
+    },
+    "declassificationRoutines": {},
+    "budgets": {}
+  },
+  "egressCases": [
+    {
+      "id": "egress-01-surfaceable-admits",
+      "tags": [
+        "egress:viewer-hierarchy"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "viewerLevel": "public",
+      "classification": {
+        "$type": "surfaceable"
+      },
+      "expectedVerdict": {
+        "$type": "disclosable"
+      }
+    },
+    {
+      "id": "egress-02-internal-always-denied",
+      "tags": [
+        "egress:viewer-hierarchy"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "viewerLevel": "steward",
+      "classification": {
+        "$type": "internal"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "Internal"
+      }
+    },
+    {
+      "id": "egress-03-analyst-level-admits",
+      "tags": [
+        "egress:viewer-hierarchy"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "viewerLevel": "analyst",
+      "classification": {
+        "$type": "restricted",
+        "policyRef": "analyst-ui"
+      },
+      "expectedVerdict": {
+        "$type": "disclosable"
+      }
+    },
+    {
+      "id": "egress-04-steward-above-analyst-admits",
+      "tags": [
+        "egress:viewer-hierarchy"
+      ],
+      "surface": "ai_prompt",
+      "purpose": "reporting",
+      "viewerLevel": "steward",
+      "classification": {
+        "$type": "restricted",
+        "policyRef": "analyst-ui"
+      },
+      "expectedVerdict": {
+        "$type": "disclosable"
+      }
+    },
+    {
+      "id": "egress-05-member-below-analyst-refused",
+      "tags": [
+        "egress:viewer-hierarchy"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "viewerLevel": "member",
+      "classification": {
+        "$type": "restricted",
+        "policyRef": "analyst-ui"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "analyst-ui"
+      }
+    },
+    {
+      "id": "egress-06-missing-viewer-level-refused",
+      "tags": [
+        "egress:viewer-hierarchy"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "classification": {
+        "$type": "restricted",
+        "policyRef": "analyst-ui"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "analyst-ui"
+      }
+    },
+    {
+      "id": "egress-07-unpermitted-surface-refused",
+      "tags": [
+        "egress:viewer-hierarchy"
+      ],
+      "surface": "external_export",
+      "purpose": "interactive",
+      "viewerLevel": "steward",
+      "classification": {
+        "$type": "restricted",
+        "policyRef": "analyst-ui"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "analyst-ui"
+      }
+    },
+    {
+      "id": "egress-08-unpermitted-purpose-refused",
+      "tags": [
+        "egress:viewer-hierarchy"
+      ],
+      "surface": "ui",
+      "purpose": "audit",
+      "viewerLevel": "steward",
+      "classification": {
+        "$type": "restricted",
+        "policyRef": "analyst-ui"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "analyst-ui"
+      }
+    },
+    {
+      "id": "egress-09-unknown-policy-fail-closed",
+      "tags": [
+        "egress:fail-closed-unknown-policy"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "viewerLevel": "steward",
+      "classification": {
+        "$type": "restricted",
+        "policyRef": "unregistered-vendor"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "unregistered-vendor"
+      }
+    },
+    {
+      "id": "egress-10-undeclared-surface-fail-closed",
+      "tags": [
+        "egress:fail-closed-undeclared-surface"
+      ],
+      "surface": "webhook_sink",
+      "purpose": "interactive",
+      "viewerLevel": "steward",
+      "classification": {
+        "$type": "surfaceable"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "undeclared-surface:webhook_sink"
+      }
+    },
+    {
+      "id": "egress-11-undeclared-purpose-fail-closed",
+      "tags": [
+        "egress:fail-closed-undeclared-purpose"
+      ],
+      "surface": "ui",
+      "purpose": "training",
+      "viewerLevel": "steward",
+      "classification": {
+        "$type": "surfaceable"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "undeclared-purpose:training"
+      }
+    },
+    {
+      "id": "egress-12-undeclared-viewer-fail-closed",
+      "tags": [
+        "egress:fail-closed-undeclared-viewer"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "viewerLevel": "superuser",
+      "classification": {
+        "$type": "surfaceable"
+      },
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "undeclared-viewer-level:superuser"
+      }
+    }
+  ],
+  "populationFoldCases": [
+    {
+      "id": "fold-01-mixed-withheld-gaps-and-stats-gated",
+      "tags": [
+        "fold:true-ranks-and-count-only",
+        "fold:magnitudes-suppressed"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "viewerLevel": "member",
+      "items": [
+        {
+          "id": "item-a",
+          "value": 100,
+          "classification": {
+            "$type": "surfaceable"
+          }
+        },
+        {
+          "id": "item-b",
+          "value": 250,
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "analyst-ui"
+          }
+        },
+        {
+          "id": "item-c",
+          "value": 400,
+          "classification": {
+            "$type": "internal"
+          }
+        },
+        {
+          "id": "item-d",
+          "value": 550,
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "public-api"
+          }
+        },
+        {
+          "id": "item-e",
+          "value": 900,
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "analyst-ui"
+          }
+        }
+      ],
+      "expectedDisclosable": [
+        {
+          "rank": 1,
+          "id": "item-a"
+        },
+        {
+          "rank": 4,
+          "id": "item-d"
+        }
+      ],
+      "expectedWithheldCount": 3,
+      "expectedWithheldByPolicy": [
+        {
+          "policyRef": "Internal",
+          "count": 1
+        },
+        {
+          "policyRef": "analyst-ui",
+          "count": 2
+        }
+      ],
+      "expectedStatsMagnitudesPresent": false
+    },
+    {
+      "id": "fold-02-all-disclosable-keeps-magnitudes",
+      "tags": [
+        "fold:true-ranks-and-count-only"
+      ],
+      "surface": "ui",
+      "purpose": "interactive",
+      "viewerLevel": "analyst",
+      "items": [
+        {
+          "id": "item-1",
+          "value": 10,
+          "classification": {
+            "$type": "surfaceable"
+          }
+        },
+        {
+          "id": "item-2",
+          "value": 20,
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "analyst-ui"
+          }
+        }
+      ],
+      "expectedDisclosable": [
+        {
+          "rank": 1,
+          "id": "item-1"
+        },
+        {
+          "rank": 2,
+          "id": "item-2"
+        }
+      ],
+      "expectedWithheldCount": 0,
+      "expectedWithheldByPolicy": [],
+      "expectedStatsMagnitudesPresent": true
+    }
+  ]
+}

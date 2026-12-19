@@ -1,0 +1,82 @@
+{
+  "suite": "policy-hashes",
+  "formatVersion": 1,
+  "validDocuments": [
+    {
+      "id": "hash-01-canonical-baseline",
+      "tags": [
+        "hash:canonical-roundtrip",
+        "wire:clean"
+      ],
+      "json": "{\"viewerLevels\":[\"public\",\"member\",\"analyst\",\"steward\"],\"surfaces\":[\"ui\",\"api\",\"ai_prompt\",\"session_log\"],\"purposes\":[\"interactive\",\"audit\"],\"adHocPermittedSurfaces\":[\"session_log\"],\"formatVersion\":1,\"documentId\":\"baseline-governance-v1\",\"budgets\":{\"agg-daily\":5},\"policies\":{\"partner-metrics\":{\"policyRef\":\"partner-metrics\",\"mode\":\"taintPropagating\",\"permittedSurfaces\":[\"ui\",\"ai_prompt\"],\"permittedPurposes\":[\"interactive\"],\"minimumViewerLevel\":\"analyst\",\"contributorScope\":\"partner-a\"}},\"declassificationRoutines\":{\"k-anon-rollup\":{\"operationId\":\"k-anon-rollup\",\"versions\":[\"v2\",\"v1\"],\"acceptedScopes\":[\"partner-a\"],\"rationale\":\"k>=10 cell threshold aggregation\",\"budgetKey\":\"agg-daily\"}}}",
+      "expectedEquivalentJson": "{\"adHocPermittedSurfaces\":[\"session_log\"],\"budgets\":{\"agg-daily\":5},\"declassificationRoutines\":{\"k-anon-rollup\":{\"acceptedScopes\":[\"partner-a\"],\"budgetKey\":\"agg-daily\",\"operationId\":\"k-anon-rollup\",\"rationale\":\"k>=10 cell threshold aggregation\",\"versions\":[\"v1\",\"v2\"]}},\"documentId\":\"baseline-governance-v1\",\"formatVersion\":1,\"policies\":{\"partner-metrics\":{\"contributorScope\":\"partner-a\",\"minimumViewerLevel\":\"analyst\",\"mode\":\"taintPropagating\",\"permittedPurposes\":[\"interactive\"],\"permittedSurfaces\":[\"ai_prompt\",\"ui\"],\"policyRef\":\"partner-metrics\"}},\"purposes\":[\"audit\",\"interactive\"],\"surfaces\":[\"ai_prompt\",\"api\",\"session_log\",\"ui\"],\"viewerLevels\":[\"public\",\"member\",\"analyst\",\"steward\"]}"
+    },
+    {
+      "id": "hash-02-viewer-order-distinct",
+      "tags": [
+        "hash:viewer-order-sensitive"
+      ],
+      "json": "{\"adHocPermittedSurfaces\":[\"session_log\"],\"budgets\":{\"agg-daily\":5},\"declassificationRoutines\":{\"k-anon-rollup\":{\"acceptedScopes\":[\"partner-a\"],\"budgetKey\":\"agg-daily\",\"operationId\":\"k-anon-rollup\",\"rationale\":\"k>=10 cell threshold aggregation\",\"versions\":[\"v1\",\"v2\"]}},\"documentId\":\"baseline-governance-v1\",\"formatVersion\":1,\"policies\":{\"partner-metrics\":{\"contributorScope\":\"partner-a\",\"minimumViewerLevel\":\"analyst\",\"mode\":\"taintPropagating\",\"permittedPurposes\":[\"interactive\"],\"permittedSurfaces\":[\"ai_prompt\",\"ui\"],\"policyRef\":\"partner-metrics\"}},\"purposes\":[\"audit\",\"interactive\"],\"surfaces\":[\"ai_prompt\",\"api\",\"session_log\",\"ui\"],\"viewerLevels\":[\"steward\",\"analyst\",\"member\",\"public\"]}",
+      "mustDifferFromId": "hash-01-canonical-baseline"
+    },
+    {
+      "id": "hash-03-with-effect-policy-link",
+      "tags": [
+        "hash:effect-policy-link"
+      ],
+      "json": "{\"adHocPermittedSurfaces\":[],\"budgets\":{},\"declassificationRoutines\":{},\"documentId\":\"linked-governance-v1\",\"effectPolicy\":\"fuaran-policy-sha256-v1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"formatVersion\":1,\"policies\":{},\"purposes\":[],\"surfaces\":[\"ui\"],\"viewerLevels\":[\"viewer\"]}",
+      "expectedEquivalentJson": "{\"adHocPermittedSurfaces\":[],\"budgets\":{},\"declassificationRoutines\":{},\"documentId\":\"linked-governance-v1\",\"effectPolicy\":\"fuaran-policy-sha256-v1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"formatVersion\":1,\"policies\":{},\"purposes\":[],\"surfaces\":[\"ui\"],\"viewerLevels\":[\"viewer\"]}"
+    }
+  ],
+  "invalidDocuments": [
+    {
+      "id": "reject-01-unknown-top-field",
+      "tags": [
+        "wire:reject-unknown-field"
+      ],
+      "json": "{\"formatVersion\":1,\"documentId\":\"bad\",\"viewerLevels\":[],\"surfaces\":[\"ui\"],\"purposes\":[],\"policies\":{},\"declassificationRoutines\":{},\"budgets\":{},\"unexpected\":true}"
+    },
+    {
+      "id": "reject-02-undeclared-policy-surface",
+      "tags": [
+        "wire:reject-undeclared-ref"
+      ],
+      "json": "{\"formatVersion\":1,\"documentId\":\"bad\",\"viewerLevels\":[\"analyst\"],\"surfaces\":[\"ui\"],\"purposes\":[],\"policies\":{\"p1\":{\"policyRef\":\"p1\",\"mode\":\"plain\",\"permittedSurfaces\":[\"export\"]}},\"declassificationRoutines\":{},\"budgets\":{}}"
+    },
+    {
+      "id": "reject-03-undeclared-viewer-level",
+      "tags": [
+        "wire:reject-undeclared-ref"
+      ],
+      "json": "{\"formatVersion\":1,\"documentId\":\"bad\",\"viewerLevels\":[\"member\"],\"surfaces\":[\"ui\"],\"purposes\":[],\"policies\":{\"p1\":{\"policyRef\":\"p1\",\"mode\":\"plain\",\"permittedSurfaces\":[\"ui\"],\"minimumViewerLevel\":\"admin\"}},\"declassificationRoutines\":{},\"budgets\":{}}"
+    },
+    {
+      "id": "reject-04-undeclared-budget-key",
+      "tags": [
+        "wire:reject-undeclared-ref"
+      ],
+      "json": "{\"formatVersion\":1,\"documentId\":\"bad\",\"viewerLevels\":[],\"surfaces\":[\"ui\"],\"purposes\":[],\"policies\":{},\"declassificationRoutines\":{\"op1\":{\"operationId\":\"op1\",\"versions\":[],\"acceptedScopes\":[],\"rationale\":\"agg\",\"budgetKey\":\"missing\"}},\"budgets\":{}}"
+    },
+    {
+      "id": "reject-05-reserved-internal-policy-name",
+      "tags": [
+        "wire:reject-reserved-internal"
+      ],
+      "json": "{\"formatVersion\":1,\"documentId\":\"bad\",\"viewerLevels\":[],\"surfaces\":[\"ui\"],\"purposes\":[],\"policies\":{\"Internal\":{\"policyRef\":\"Internal\",\"mode\":\"plain\",\"permittedSurfaces\":[\"ui\"]}},\"declassificationRoutines\":{},\"budgets\":{}}"
+    },
+    {
+      "id": "reject-06-duplicate-viewer-levels",
+      "tags": [
+        "wire:reject-undeclared-ref"
+      ],
+      "json": "{\"formatVersion\":1,\"documentId\":\"bad\",\"viewerLevels\":[\"member\",\"member\"],\"surfaces\":[\"ui\"],\"purposes\":[],\"policies\":{},\"declassificationRoutines\":{},\"budgets\":{}}"
+    },
+    {
+      "id": "reject-07-negative-budget",
+      "tags": [
+        "wire:reject-undeclared-ref"
+      ],
+      "json": "{\"formatVersion\":1,\"documentId\":\"bad\",\"viewerLevels\":[],\"surfaces\":[\"ui\"],\"purposes\":[],\"policies\":{},\"declassificationRoutines\":{},\"budgets\":{\"b1\":-1}}"
+    }
+  ]
+}

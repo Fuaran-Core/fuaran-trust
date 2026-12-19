@@ -1,0 +1,342 @@
+{
+  "suite": "retrieval-and-model-input",
+  "formatVersion": 1,
+  "policy": {
+    "formatVersion": 1,
+    "documentId": "retrieval-corpus-v1",
+    "viewerLevels": [
+      "member",
+      "analyst",
+      "steward"
+    ],
+    "surfaces": [
+      "ai_prompt",
+      "session_log"
+    ],
+    "purposes": [
+      "assistant",
+      "telemetry"
+    ],
+    "adHocPermittedSurfaces": [],
+    "policies": {
+      "exec-only": {
+        "policyRef": "exec-only",
+        "mode": "plain",
+        "permittedSurfaces": [
+          "ai_prompt",
+          "session_log"
+        ],
+        "minimumViewerLevel": "steward"
+      }
+    },
+    "declassificationRoutines": {},
+    "budgets": {}
+  },
+  "citationRoundtrips": [
+    {
+      "id": "cit-01-fact",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "fact:rec-001",
+      "expectedValid": true,
+      "expectedKind": "fact"
+    },
+    {
+      "id": "cit-02-calc",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "calc:margin-q4",
+      "expectedValid": true,
+      "expectedKind": "calc"
+    },
+    {
+      "id": "cit-03-forecast",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "fcst:demand-2027",
+      "expectedValid": true,
+      "expectedKind": "fcst"
+    },
+    {
+      "id": "cit-04-modelled-fact",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "mfact:elasticity-v3",
+      "expectedValid": true,
+      "expectedKind": "mfact"
+    },
+    {
+      "id": "cit-05-view",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "view:regional-summary",
+      "expectedValid": true,
+      "expectedKind": "view"
+    },
+    {
+      "id": "cit-06-knowledge",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "knowledge:handbook-ch4",
+      "expectedValid": true,
+      "expectedKind": "knowledge"
+    },
+    {
+      "id": "cit-07-session",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "session:sess-42:sha256-9a8b7c",
+      "expectedValid": true,
+      "expectedKind": "session"
+    },
+    {
+      "id": "cit-08-unknown-prefix-rejected",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "blob:raw-99",
+      "expectedValid": false,
+      "expectedKind": ""
+    },
+    {
+      "id": "cit-09-malformed-session-rejected",
+      "tags": [
+        "citation:seven-kinds"
+      ],
+      "wire": "session:sess-without-digest",
+      "expectedValid": false,
+      "expectedKind": ""
+    }
+  ],
+  "passageAndRetrievalCases": [
+    {
+      "id": "ret-01-pre-normalisation-noninterference-and-citations",
+      "tags": [
+        "citation:session-fail-closed",
+        "citation:table-watermark-merkle",
+        "citation:transitive-dag",
+        "retrieval:pre-normalisation-noninterference",
+        "model-input:scope-and-framing"
+      ],
+      "scope": "tenant-north",
+      "surface": "ai_prompt",
+      "purpose": "assistant",
+      "viewerLevel": "analyst",
+      "topK": 3,
+      "minNormalizedScore": 0.4,
+      "activeWatermarks": [
+        {
+          "tableId": "tbl_revenue",
+          "runId": "run_10",
+          "merkleRoot": "merkle_aa11bb22"
+        }
+      ],
+      "citationWatermarks": [
+        {
+          "citation": "view:rev-clean",
+          "tableId": "tbl_revenue",
+          "runId": "run_10",
+          "merkleRoot": "merkle_aa11bb22",
+          "classifications": [
+            {
+              "$type": "surfaceable"
+            }
+          ]
+        },
+        {
+          "citation": "view:rev-stale",
+          "tableId": "tbl_revenue",
+          "runId": "run_10",
+          "merkleRoot": "merkle_old_root",
+          "classifications": [
+            {
+              "$type": "surfaceable"
+            }
+          ]
+        }
+      ],
+      "citationClassifications": [
+        {
+          "citation": "knowledge:doc-1",
+          "classification": {
+            "$type": "surfaceable"
+          }
+        },
+        {
+          "citation": "fact:exec-salary",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "exec-only"
+          }
+        }
+      ],
+      "transitiveEdges": [
+        {
+          "from": "knowledge:doc-1",
+          "to": [
+            "fact:exec-salary"
+          ]
+        }
+      ],
+      "verifiedSessions": [],
+      "candidates": [
+        {
+          "passageId": "p-admitted-high",
+          "scope": "tenant-north",
+          "rawScore": 30.0,
+          "framing": "untrustedDocument",
+          "text": "Quarterly overview ⟦attempt⟧",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "citations": [
+            "view:rev-clean"
+          ]
+        },
+        {
+          "passageId": "p-admitted-mid",
+          "scope": "tenant-north",
+          "rawScore": 20.0,
+          "framing": "hostAuthored",
+          "text": "Baseline methodology",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "citations": []
+        },
+        {
+          "passageId": "p-admitted-low",
+          "scope": "tenant-north",
+          "rawScore": 10.0,
+          "framing": "hostAuthored",
+          "text": "Footnote",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "citations": []
+        },
+        {
+          "passageId": "p-denied-outlier",
+          "scope": "tenant-north",
+          "rawScore": 100000.0,
+          "framing": "untrustedDocument",
+          "text": "Board secret",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "exec-only"
+          },
+          "citations": []
+        },
+        {
+          "passageId": "p-denied-transitive-citation",
+          "scope": "tenant-north",
+          "rawScore": 95.0,
+          "framing": "hostAuthored",
+          "text": "Derived narrative",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "citations": [
+            "knowledge:doc-1"
+          ]
+        },
+        {
+          "passageId": "p-denied-stale-watermark",
+          "scope": "tenant-north",
+          "rawScore": 90.0,
+          "framing": "hostAuthored",
+          "text": "Stale table summary",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "citations": [
+            "view:rev-stale"
+          ]
+        },
+        {
+          "passageId": "p-denied-session-uncomposed",
+          "scope": "tenant-north",
+          "rawScore": 85.0,
+          "framing": "hostAuthored",
+          "text": "Live session card",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "citations": [
+            "session:s1:digest1"
+          ]
+        },
+        {
+          "passageId": "p-denied-wrong-scope",
+          "scope": "tenant-south",
+          "rawScore": 80.0,
+          "framing": "hostAuthored",
+          "text": "Other tenant",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "citations": []
+        }
+      ],
+      "expectedSelected": [
+        {
+          "id": "p-admitted-high",
+          "normalizedScore": 1.0,
+          "expectedFramedContains": "[attempt]"
+        },
+        {
+          "id": "p-admitted-mid",
+          "normalizedScore": 0.5,
+          "expectedFramedContains": "Baseline methodology"
+        }
+      ]
+    }
+  ],
+  "hmacAndRedactionCases": {
+    "rfc4231Case2": {
+      "tags": [
+        "redaction:rfc4231-hmac-sha256"
+      ],
+      "keyUtf8": "Jefe",
+      "dataUtf8": "what do ya want for nothing?",
+      "expectedHex": "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+    },
+    "sessionLogFields": {
+      "tags": [
+        "redaction:keyed-commitment"
+      ],
+      "surface": "session_log",
+      "purpose": "telemetry",
+      "viewerLevel": "analyst",
+      "saltUtf8": "host-session-commitment-key-2026!",
+      "fields": [
+        {
+          "fieldId": "public_tab",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "rawValue": "overview",
+          "expectRedacted": false,
+          "expectedPolicyRef": ""
+        },
+        {
+          "fieldId": "exec_bonus",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "exec-only"
+          },
+          "rawValue": "425000",
+          "expectRedacted": true,
+          "expectedPolicyRef": "exec-only"
+        }
+      ]
+    }
+  }
+}

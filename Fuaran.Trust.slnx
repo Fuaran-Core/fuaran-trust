@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fuaran.Trust/Fuaran.Trust.fsproj" />
+  </Folder>
+  <Folder Name="/proofs/">
+    <Project Path="proofs/oracle/Custard.fsproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fuaran.Trust.Tests/Fuaran.Trust.Tests.fsproj" />
+    <Project Path="tests/Fuaran.Trust.Tests/Fable/Fuaran.Trust.Tests.Fable.fsproj" />
+    <Project Path="tests/Fuaran.Trust.Tests/Node/Fuaran.Trust.Tests.Node.fsproj" />
+  </Folder>
+</Solution>

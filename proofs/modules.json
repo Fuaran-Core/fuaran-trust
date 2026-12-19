@@ -1,0 +1,63 @@
+{
+  "kind": "proofModules",
+  "subject": "Fuaran.Trust",
+  "$comment": "The proof leg's roster, and the only one: proofs/check.ps1 reads the modules it checks from this array, in its order, so a model follows every module it opens; on the custard leg the order is also part of the committed oracle's bytes. Each entry's `kind` is `extracted` (checked, extracted to proofs/oracle/, diffed) or `proofOnly` (checked only), and `opens` lists the registered modules its code references. What the leg costs, per module: every green CHECK line prints the module's measured seconds beside `budgetSeconds`, and an overshoot is a recorded cost finding, never a red leg. This is NOT proofs.json: a wall-clock budget is a claim at none of the ladder's levels.",
+  "seeding": {
+    "rule": "budgetSeconds = max(2 x the slowest observed cold-cache run, minimumBudgetSeconds), rounded up to the next 10s.",
+    "toleranceFactor": 2,
+    "minimumBudgetSeconds": 20,
+    "$comment": "The tolerance is applied once, here, when a number is seeded; the leg multiplies nothing. Seeded from the slowest cold run observed on the development machine with --quake 3; each model checks well under the floor, so its budget is the floor."
+  },
+  "cachedRead": {
+    "rule": "thresholdSeconds = about twice the slowest cached read measured on the pinned prover; appliesFromFastestSeconds = three times the threshold.",
+    "thresholdSeconds": 1.0,
+    "appliesFromFastestSeconds": 3,
+    "$comment": "The kit template's numbers, kept; re-seed from a measured cached read when a model's cold check moves well past the appliesFrom floor."
+  },
+  "contentionSeeding": {
+    "rule": "threshold = a number above the median ratio of a measured quiet pass on the slowest machine that runs this leg, and at or below the median ratio of the contention worth naming.",
+    "threshold": 0.8,
+    "minimumSamples": 3,
+    "minimumSeconds": 5,
+    "quietFactor": "not yet measured: individual modules check below the 5s minimumSeconds floor",
+    "$comment": "The kit template's numbers, kept while every module checks under the 5s floor."
+  },
+  "modules": [
+    {
+      "module": "DisclosureFold",
+      "kind": "extracted",
+      "opens": [],
+      "budgetSeconds": 20,
+      "measuredSeconds": 3,
+      "fastestSeconds": 2,
+      "note": "Pure policy-document egress predicate over ordered viewer levels, surfaces, and purposes, plus generic population fold and summary-statistics gating. Proves fail_closed_unknown_vocabulary, viewer_level_monotone, no_undisclosed_output, ranks_preserved, withheld_is_count_only, withheld_blind_to_values, magnitudes_absent_iff_withheld, and verdict_noninterference."
+    },
+    {
+      "module": "TaintFlow",
+      "kind": "extracted",
+      "opens": [],
+      "budgetSeconds": 20,
+      "measuredSeconds": 3,
+      "fastestSeconds": 2,
+      "note": "Product taint-label lattice (PolicyRefs x AdHocDerived), contributor-scoped and version-narrowed declassification entitlement, and derivation-tree taint evaluation. Proves taint_lattice_laws, unnamed_version_clears_nothing, unnarrowed_is_version_blind, multi_party_scope_conjunction, and ad_hoc_monotone_propagation."
+    },
+    {
+      "module": "RetrievalAlgebra",
+      "kind": "extracted",
+      "opens": [],
+      "budgetSeconds": 20,
+      "measuredSeconds": 3,
+      "fastestSeconds": 2,
+      "note": "Pre-normalisation retrieval admission over scope-bound PassageVerdict tags, deterministic score/id ordering, exact rational min-max score normalisation, threshold filtering, and TopK truncation. Proves admitted_only_and_bounded_topk, admission_score_noninterference (and insert_inadmissible_invariant), and post_normalisation_side_channel_witness."
+    },
+    {
+      "module": "ModelInput",
+      "kind": "extracted",
+      "opens": [],
+      "budgetSeconds": 20,
+      "measuredSeconds": 3,
+      "fastestSeconds": 2,
+      "note": "Total scope-bound ModelInput smart constructors over DisclosedItem and transitive-citation-verified PassageVerdict witnesses, unforgable untrusted-document marker neutralisation, and ordered-block CallRequest projection. Proves admissible_by_construction, passage_citations_enforced_and_framing_unforgable, and joint_input_noninterference."
+    }
+  ]
+}

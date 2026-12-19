@@ -1,0 +1,479 @@
+{
+  "suite": "taint-and-budgets",
+  "formatVersion": 1,
+  "policy": {
+    "formatVersion": 1,
+    "documentId": "taint-corpus-v1",
+    "viewerLevels": [
+      "member",
+      "analyst",
+      "steward"
+    ],
+    "surfaces": [
+      "canonical_report",
+      "ephemeral_session"
+    ],
+    "purposes": [
+      "analytics"
+    ],
+    "adHocPermittedSurfaces": [
+      "ephemeral_session"
+    ],
+    "policies": {
+      "alpha-raw": {
+        "policyRef": "alpha-raw",
+        "mode": "taintPropagating",
+        "permittedSurfaces": [],
+        "contributorScope": "party-alpha"
+      },
+      "beta-raw": {
+        "policyRef": "beta-raw",
+        "mode": "taintPropagating",
+        "permittedSurfaces": [],
+        "contributorScope": "party-beta"
+      },
+      "unscoped-raw": {
+        "policyRef": "unscoped-raw",
+        "mode": "taintPropagating",
+        "permittedSurfaces": []
+      },
+      "plain-note": {
+        "policyRef": "plain-note",
+        "mode": "plain",
+        "permittedSurfaces": [
+          "ephemeral_session"
+        ]
+      }
+    },
+    "declassificationRoutines": {
+      "rollup-alpha-only": {
+        "operationId": "rollup-alpha-only",
+        "versions": [
+          "v2"
+        ],
+        "acceptedScopes": [
+          "party-alpha"
+        ],
+        "rationale": "party-alpha approved v2 threshold rollup",
+        "budgetKey": "daily-rollup"
+      },
+      "rollup-joint": {
+        "operationId": "rollup-joint",
+        "versions": [
+          "v2"
+        ],
+        "acceptedScopes": [
+          "party-alpha",
+          "party-beta"
+        ],
+        "rationale": "jointly approved v2 rollup",
+        "budgetKey": "daily-rollup"
+      },
+      "index-any-version": {
+        "operationId": "index-any-version",
+        "versions": [],
+        "acceptedScopes": [
+          "party-alpha"
+        ],
+        "rationale": "version-blind normalised index"
+      }
+    },
+    "budgets": {
+      "daily-rollup": 2
+    }
+  },
+  "cases": [
+    {
+      "id": "taint-01-multi-party-unsatisfied-beta",
+      "tags": [
+        "taint:multi-party-conjunction"
+      ],
+      "surface": "canonical_report",
+      "purpose": "analytics",
+      "viewerLevel": "analyst",
+      "targetId": "n-out",
+      "budgets": {
+        "daily-rollup": 0
+      },
+      "computedLineage": {},
+      "nodes": [
+        {
+          "nodeId": "n-a",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "alpha-raw"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": false
+        },
+        {
+          "nodeId": "n-b",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "beta-raw"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": false
+        },
+        {
+          "nodeId": "n-out",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "operationId": "rollup-alpha-only",
+          "operationVersion": "v2",
+          "upstreamIds": [
+            "n-a",
+            "n-b"
+          ],
+          "isAdHocScratch": false
+        }
+      ],
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "multi-party-unsatisfied:party-beta"
+      },
+      "expectedAdHocDerived": false,
+      "expectedInferredNodes": [
+        "n-out"
+      ],
+      "expectedUpdatedBudget": 0
+    },
+    {
+      "id": "taint-02-multi-party-joint-clears-and-charges-budget",
+      "tags": [
+        "taint:multi-party-conjunction",
+        "taint:version-narrowed",
+        "budget:advance-on-allow"
+      ],
+      "surface": "canonical_report",
+      "purpose": "analytics",
+      "viewerLevel": "analyst",
+      "targetId": "n-out",
+      "budgets": {
+        "daily-rollup": 1
+      },
+      "computedLineage": {
+        "n-out": {
+          "policyRefs": [
+            "alpha-raw",
+            "beta-raw"
+          ],
+          "adHocDerived": false
+        }
+      },
+      "nodes": [
+        {
+          "nodeId": "n-out",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "operationId": "rollup-joint",
+          "operationVersion": "v2",
+          "upstreamIds": [
+            "n-a",
+            "n-b"
+          ],
+          "isAdHocScratch": false
+        }
+      ],
+      "expectedVerdict": {
+        "$type": "disclosable"
+      },
+      "expectedAdHocDerived": false,
+      "expectedInferredNodes": [],
+      "expectedUpdatedBudget": 2
+    },
+    {
+      "id": "taint-03-version-narrowed-refuses-unnamed-v1",
+      "tags": [
+        "taint:version-narrowed"
+      ],
+      "surface": "canonical_report",
+      "purpose": "analytics",
+      "viewerLevel": "analyst",
+      "targetId": "n-out",
+      "budgets": {
+        "daily-rollup": 0
+      },
+      "computedLineage": {},
+      "nodes": [
+        {
+          "nodeId": "n-a",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "alpha-raw"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": false
+        },
+        {
+          "nodeId": "n-out",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "operationId": "rollup-alpha-only",
+          "operationVersion": "v1",
+          "upstreamIds": [
+            "n-a"
+          ],
+          "isAdHocScratch": false
+        }
+      ],
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "multi-party-unsatisfied:party-alpha"
+      },
+      "expectedAdHocDerived": false,
+      "expectedInferredNodes": [
+        "n-out"
+      ],
+      "expectedUpdatedBudget": 0
+    },
+    {
+      "id": "taint-04-version-narrowed-refuses-none-version",
+      "tags": [
+        "taint:version-none-refused"
+      ],
+      "surface": "canonical_report",
+      "purpose": "analytics",
+      "viewerLevel": "analyst",
+      "targetId": "n-out",
+      "budgets": {
+        "daily-rollup": 0
+      },
+      "computedLineage": {},
+      "nodes": [
+        {
+          "nodeId": "n-a",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "alpha-raw"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": false
+        },
+        {
+          "nodeId": "n-out",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "operationId": "rollup-alpha-only",
+          "upstreamIds": [
+            "n-a"
+          ],
+          "isAdHocScratch": false
+        }
+      ],
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "multi-party-unsatisfied:party-alpha"
+      },
+      "expectedAdHocDerived": false,
+      "expectedInferredNodes": [
+        "n-out"
+      ],
+      "expectedUpdatedBudget": 0
+    },
+    {
+      "id": "taint-05-unnarrowed-clears-unknown-version",
+      "tags": [
+        "taint:version-unnarrowed",
+        "taint:lineage-honesty"
+      ],
+      "surface": "canonical_report",
+      "purpose": "analytics",
+      "viewerLevel": "analyst",
+      "targetId": "n-out",
+      "budgets": {
+        "daily-rollup": 0
+      },
+      "computedLineage": {},
+      "nodes": [
+        {
+          "nodeId": "n-u",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "unscoped-raw"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": false
+        },
+        {
+          "nodeId": "n-out",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "operationId": "index-any-version",
+          "upstreamIds": [
+            "n-u"
+          ],
+          "isAdHocScratch": false
+        }
+      ],
+      "expectedVerdict": {
+        "$type": "disclosable"
+      },
+      "expectedAdHocDerived": false,
+      "expectedInferredNodes": [
+        "n-out"
+      ],
+      "expectedUpdatedBudget": 0
+    },
+    {
+      "id": "taint-06-ad-hoc-scratch-join-blocked-on-canonical-surface",
+      "tags": [
+        "taint:ad-hoc-scratch-join"
+      ],
+      "surface": "canonical_report",
+      "purpose": "analytics",
+      "viewerLevel": "analyst",
+      "targetId": "n-joined",
+      "budgets": {
+        "daily-rollup": 0
+      },
+      "computedLineage": {},
+      "nodes": [
+        {
+          "nodeId": "n-a",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "alpha-raw"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": false
+        },
+        {
+          "nodeId": "n-scratch-csv",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": true
+        },
+        {
+          "nodeId": "n-joined",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "operationId": "rollup-alpha-only",
+          "operationVersion": "v2",
+          "upstreamIds": [
+            "n-a",
+            "n-scratch-csv"
+          ],
+          "isAdHocScratch": false
+        }
+      ],
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "ad-hoc-derived"
+      },
+      "expectedAdHocDerived": true,
+      "expectedInferredNodes": [
+        "n-joined"
+      ],
+      "expectedUpdatedBudget": 0
+    },
+    {
+      "id": "taint-07-ad-hoc-scratch-join-admitted-on-ephemeral-surface-keeping-taint",
+      "tags": [
+        "taint:ad-hoc-scratch-join"
+      ],
+      "surface": "ephemeral_session",
+      "purpose": "analytics",
+      "viewerLevel": "analyst",
+      "targetId": "n-joined",
+      "budgets": {
+        "daily-rollup": 0
+      },
+      "computedLineage": {},
+      "nodes": [
+        {
+          "nodeId": "n-a",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "alpha-raw"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": false
+        },
+        {
+          "nodeId": "n-scratch-csv",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": true
+        },
+        {
+          "nodeId": "n-joined",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "operationId": "rollup-alpha-only",
+          "operationVersion": "v2",
+          "upstreamIds": [
+            "n-a",
+            "n-scratch-csv"
+          ],
+          "isAdHocScratch": false
+        }
+      ],
+      "expectedVerdict": {
+        "$type": "disclosable"
+      },
+      "expectedAdHocDerived": true,
+      "expectedInferredNodes": [
+        "n-joined"
+      ],
+      "expectedUpdatedBudget": 1
+    },
+    {
+      "id": "taint-08-budget-exhausted-refuses-and-preserves-counter",
+      "tags": [
+        "budget:exhausted-fail-closed"
+      ],
+      "surface": "canonical_report",
+      "purpose": "analytics",
+      "viewerLevel": "analyst",
+      "targetId": "n-out",
+      "budgets": {
+        "daily-rollup": 2
+      },
+      "computedLineage": {},
+      "nodes": [
+        {
+          "nodeId": "n-a",
+          "classification": {
+            "$type": "restricted",
+            "policyRef": "alpha-raw"
+          },
+          "upstreamIds": [],
+          "isAdHocScratch": false
+        },
+        {
+          "nodeId": "n-out",
+          "classification": {
+            "$type": "surfaceable"
+          },
+          "operationId": "rollup-alpha-only",
+          "operationVersion": "v2",
+          "upstreamIds": [
+            "n-a"
+          ],
+          "isAdHocScratch": false
+        }
+      ],
+      "expectedVerdict": {
+        "$type": "notDisclosable",
+        "policyRef": "budget-exhausted:daily-rollup"
+      },
+      "expectedAdHocDerived": false,
+      "expectedInferredNodes": [
+        "n-out"
+      ],
+      "expectedUpdatedBudget": 2
+    }
+  ]
+}

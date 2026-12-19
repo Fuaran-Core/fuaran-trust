@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "contentAddressScheme": "fuaran-trust-sha256-v1",
+  "suites": [
+    "policy-hashes.json",
+    "disclosure-and-fold.json",
+    "taint-and-budgets.json",
+    "retrieval-and-model-input.json"
+  ],
+  "requiredTags": [
+    "hash:canonical-roundtrip",
+    "hash:viewer-order-sensitive",
+    "hash:effect-policy-link",
+    "wire:reject-unknown-field",
+    "wire:reject-undeclared-ref",
+    "wire:reject-reserved-internal",
+    "wire:clean",
+    "egress:viewer-hierarchy",
+    "egress:fail-closed-unknown-policy",
+    "egress:fail-closed-undeclared-surface",
+    "egress:fail-closed-undeclared-purpose",
+    "egress:fail-closed-undeclared-viewer",
+    "fold:true-ranks-and-count-only",
+    "fold:magnitudes-suppressed",
+    "taint:multi-party-conjunction",
+    "taint:version-narrowed",
+    "taint:version-none-refused",
+    "taint:version-unnarrowed",
+    "taint:ad-hoc-scratch-join",
+    "taint:lineage-honesty",
+    "budget:advance-on-allow",
+    "budget:exhausted-fail-closed",
+    "citation:seven-kinds",
+    "citation:session-fail-closed",
+    "citation:table-watermark-merkle",
+    "citation:transitive-dag",
+    "retrieval:pre-normalisation-noninterference",
+    "model-input:scope-and-framing",
+    "redaction:rfc4231-hmac-sha256",
+    "redaction:keyed-commitment"
+  ]
+}
