@@ -1,7 +1,7 @@
 {
   "kind": "proofs",
   "subject": "Fuaran.Trust",
-  "$comment": "The repository's claims ladder, as data: what is proved, what is tested, what is assumed, and what is policy. Each row states what it claims in `statement` and what it does not cover in `boundary`. Authored by hand; the Proofs.Ladder family in tests/Fuaran.Trust.Tests/Ladder.fs holds every row to the tree across all five models (DisclosureFold.fst, TaintFlow.fst, RetrievalAlgebra.fst, ModelInput.fst, ReleaseGridNoninterference.fst), with nine go-red mutation cases beside each rule.",
+  "$comment": "The repository's claims ladder, as data: what is proved, what is tested, what is assumed, and what is policy. Each row states what it claims in `statement` and what it does not cover in `boundary`. Authored by hand; the Proofs.Ladder family in tests/Fuaran.Trust.Tests/Ladder.fs holds every row to the tree across all five models (DisclosureFold.fst, TaintFlow.fst, RetrievalAlgebra.fst, ModelInput.fst, ReleaseGridNoninterference.fst), with twelve go-red mutation cases beside each rule.",
   "claims": [
     {
       "id": "disclosure-fail-closed-and-viewer-monotone",
@@ -223,7 +223,7 @@
     {
       "id": "ladder-holds-to-the-tree",
       "level": "tested",
-      "statement": "This claims ladder (`proofs.json`) is checked against the repository tree: every `proved` row's theorem and supporting declarations exist as top-level declarations of a model on the roster in `proofs/modules.json`, every `Lemma` across all four models is named by a `proved` row, every `tested` row's cases exist in its family, every `assumed` row states its assumption, class, and closure, and every named file exists, with nine go-red mutation fixtures verifying refusal.",
+      "statement": "This claims ladder (`proofs.json`) is checked against the repository tree: every `proved` row's theorem and supporting declarations exist as top-level declarations of a model on the roster in `proofs/modules.json`, every `Lemma` across all five models is named by a `proved` row, every `tested` row's family and cases exist literally in its host file, every `assumed` row states its assumption, class, closure, and `host-premise -> probe` binding, and every named file exists, with twelve go-red mutation fixtures verifying refusal.",
       "boundary": "Checks structural alignment between `proofs.json` and the repository tree; prose accuracy remains a human review responsibility.",
       "evidence": {
         "family": "Proofs.Ladder",
@@ -236,6 +236,9 @@
           "Proofs.Ladder go-red: a family this tree does not hold is refused",
           "Proofs.Ladder go-red: a model off the roster is refused",
           "Proofs.Ladder go-red: an assumption with no class is refused",
+          "Proofs.Ladder go-red: a host-premise without a probe is refused",
+          "Proofs.Ladder go-red: a probe on a non-host-premise row is refused",
+          "Proofs.Ladder go-red: a host-premise naming dischargedBy is refused",
           "Proofs.Ladder go-red: a document that does not exist is refused",
           "Proofs.Ladder go-red: an empty boundary is refused"
         ],
@@ -278,19 +281,31 @@
     {
       "id": "room-hpke-crypto-assumptions",
       "level": "assumed",
-      "statement": "RFC 9180 Base-mode HPKE (`DHKEM(P-256, HKDF-SHA256)`, `HKDF-SHA256`, `AES-256-GCM`) and `ECDSA-P256-SHA256` room-key authority binding rely on standard hardness assumptions of `secp256r1` ECDH/ECDSA, SHA-256 collision/PRF security, AES-256-GCM IND-CCA2/INT-CTXT security, high-entropy CSPRNG ephemeral randomness on the host runtime, and secrecy of the room recipient and authority private keys.",
-      "boundary": "`ReleaseGridNoninterference.fst` formally proves statistical release noninterference; HPKE and ECDSA cryptographic wire parity are verified across `.NET 10` and `Fable / Node` (`SubtleCrypto` and `node:crypto`) against `corpus/room/hpke-and-aad.json`.",
+      "statement": "Each host runtime executing `Fuaran.Trust.Room` (`.NET 10` `System.Security.Cryptography`, Node `node:crypto`, or browser `SubtleCrypto`) conforms to RFC 9180 Base-mode HPKE (`DHKEM(P-256, HKDF-SHA256)`, `HKDF-SHA256`, `AES-256-GCM`), `ECDSA-P256-SHA256` IEEE P1363 signatures, and canonical AAD/key-binding verification, discharged on each host by running `corpus/room/hpke-and-aad.json`.",
+      "boundary": "Known-answer and cross-host wire parity probe over `corpus/room/hpke-and-aad.json`, not a proof of cryptographic hardness or key secrecy (`room-hpke-hardness-and-key-secrecy`); `ReleaseGridNoninterference.fst` proves statistical release noninterference separately.",
       "class": "host-premise",
+      "probe": "corpus/room/hpke-and-aad.json",
       "closes": "permanent",
       "evidence": {
-        "assumption": "host runtimes (.NET System.Security.Cryptography, Node crypto, browser SubtleCrypto) implement NIST P-256 ECDH/ECDSA, SHA-256, AES-256-GCM, and CSPRNG ephemerals securely while authority and room private keys remain secret"
+        "assumption": "host runtimes (.NET System.Security.Cryptography, Node crypto, browser SubtleCrypto) implement NIST P-256 ECDH/ECDSA, HKDF-SHA256, and AES-256-GCM conformantly on the corpus/room/hpke-and-aad.json vectors"
+      }
+    },
+    {
+      "id": "room-hpke-hardness-and-key-secrecy",
+      "level": "assumed",
+      "statement": "Confidentiality and authenticity of sealed `RoomEnvelope` submissions and `RoomKeyBinding` signatures rely on standard hardness assumptions of `secp256r1` ECDH/ECDSA, SHA-256 collision/PRF security, AES-256-GCM IND-CCA2/INT-CTXT security, high-entropy CSPRNG ephemeral randomness on the host runtime, and secrecy of the room recipient and authority private keys.",
+      "boundary": "Cryptographic hardness, CSPRNG entropy quality, and private-key custody cannot be discharged by a vector probe or by `ReleaseGridNoninterference.fst`.",
+      "class": "premise",
+      "closes": "permanent",
+      "evidence": {
+        "assumption": "secp256r1 ECDH/ECDSA, SHA-256, and AES-256-GCM remain cryptographically secure, host CSPRNGs produce unpredictable ephemerals, and authority and room private keys remain secret"
       }
     },
     {
       "id": "governance-is-one-hash-and-fact-free",
       "level": "policy",
       "statement": "`Fuaran.Trust` and `Fuaran.Trust.Room` take governance and clean-room rules solely as pure, content-addressed documents (`fuaran-trust-sha256-v1` and `fuaran-trust-room-sha256-v1`) with fail-closed unknown-condition and AAD-mismatch refusal, pinned `corpus/` semantics, and zero `Fuaran.Facts` dependency.",
-      "boundary": "Recorded in `DECISIONS.md` (D1 through D9), `spec/TRUST_SPEC.md`, and `spec/ROOM_PROTOCOL.md`.",
+      "boundary": "Recorded in `DECISIONS.md` (D1 through D10), `spec/TRUST_SPEC.md`, and `spec/ROOM_PROTOCOL.md`.",
       "evidence": {
         "document": "DECISIONS.md"
       }
