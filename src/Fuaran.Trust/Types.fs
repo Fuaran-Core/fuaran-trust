@@ -432,11 +432,87 @@ type DisclosedItem = {
     Withheld: WithheldCount list
 }
 
+/// Admitted tool-execution reply payload neutralised via `PassageFraming` and carrying content SHA-256 digests and joined `TaintLabel`.
+type AdmittedToolResult = internal {
+    UseId: string
+    Name: string option
+    RawOutput: string
+    FramedOutput: string
+    OutputSha256: string
+    FramedSha256: string
+    ErrorFlag: bool
+    FramingMode: PassageFraming
+    ResolvedScopeId: string
+    SourceRef: string option
+    Label: TaintLabel
+    VerifiedCitations: CitationRef list
+} with
+
+    member this.ToolUseId: string = this.UseId
+    member this.ToolName: string option = this.Name
+    member this.RawText: string = this.RawOutput
+    member this.FramedText: string = this.FramedOutput
+    member this.ContentSha256: string = this.OutputSha256
+    member this.FramedContentSha256: string = this.FramedSha256
+    member this.IsError: bool = this.ErrorFlag
+    member this.Framing: PassageFraming = this.FramingMode
+    member this.Scope: string = this.ResolvedScopeId
+    member this.Source: string option = this.SourceRef
+    member this.Taint: TaintLabel = this.Label
+    member this.Citations: CitationRef list = this.VerifiedCitations
+
+/// Scope-bound admission witness required to admit a `ToolResult` into `ModelInput`.
+[<RequireQualifiedAccess>]
+type ToolResultVerdict =
+    | Admitted of result: AdmittedToolResult * framedBlock: ContentBlock
+    | Refused of toolUseId: string * reason: string
+
+/// Authority downgrade enforced when a session's accumulated `TaintLabel` exceeds an action's `MaxPermittedTaint`.
+[<RequireQualifiedAccess>]
+type OnTaintedAuthority =
+    /// Immediately deny the action (`Deny`).
+    | Deny
+    /// Downgrade `Allow` to human approval (`NeedsApproval`), requiring a single-use `Approver`-signed `ApprovalGrant`.
+    | RequireApproval
+
+/// Per-action or per-action-class taint ceiling rule inside an `EffectTaintPolicyTable`.
+type ActionTaintCeiling = {
+    /// Maximum `TaintLabel` permitted without triggering `OnTaintedAuthority` (`TaintLabel.below activeTaint MaxPermittedTaint`).
+    MaxPermittedTaint: TaintLabel
+    /// Deterministic authority downgrade applied whenever `not (TaintLabel.below activeTaint MaxPermittedTaint)`.
+    OnTaintedAuthority: OnTaintedAuthority
+}
+
+/// Explicit taint-ceiling policy table bound fail-closed to `TrustPolicyDocument.EffectPolicy` (`Fuaran.Policy.PolicyHash`).
+type EffectTaintPolicyTable = {
+    FormatVersion: int
+    /// Companion `Fuaran.Policy` content address; must match `TrustPolicyDocument.EffectPolicy`.
+    EffectPolicy: PolicyHash
+    /// Optional fallback ceiling applied when neither `ActionCeilings` nor `ClassCeilings` matches.
+    DefaultCeiling: ActionTaintCeiling option
+    /// Exact `ActionId -> ActionTaintCeiling` rules.
+    ActionCeilings: Map<string, ActionTaintCeiling>
+    /// Action-class `className -> ActionTaintCeiling` rules.
+    ClassCeilings: Map<string, ActionTaintCeiling>
+}
+
+/// Result of evaluating an active session `TaintLabel` against a bound `EffectTaintPolicyTable`.
+[<RequireQualifiedAccess>]
+type TaintAuthorityVerdict =
+    /// `activeTaint` lies within every applicable `MaxPermittedTaint` ceiling.
+    | Permitted
+    /// `activeTaint` exceeded `maxPermittedTaint` under `OnTaintedAuthority.RequireApproval`.
+    | DowngradeToApproval of matchedRule: string * activeTaint: TaintLabel * maxPermittedTaint: TaintLabel
+    /// `activeTaint` exceeded `maxPermittedTaint` under `OnTaintedAuthority.Deny`, or policy binding validation failed closed.
+    | DeniedByTaint of code: string * reason: string * activeTaint: TaintLabel * maxPermittedTaint: TaintLabel option
+
 /// Closed, scope-bound accumulator of everything a model invocation is permitted to see, projecting directly to `Fuaran.AI.CallRequest`.
 type ModelInput = internal {
     TargetScope: ResolvedScope
     AdmittedItems: DisclosedItem list
     AdmittedPassages: AdmittedPassage list
+    AdmittedToolResults: AdmittedToolResult list
+    AccumulatedTaint: TaintLabel
     BaseSystemBlocks: ContentBlock list
     ConversationMessages: Message list
     DeclaredTools: ToolDefinition list
@@ -446,6 +522,8 @@ type ModelInput = internal {
     member this.Scope: ResolvedScope = this.TargetScope
     member this.Items: DisclosedItem list = this.AdmittedItems
     member this.Passages: AdmittedPassage list = this.AdmittedPassages
+    member this.ToolResults: AdmittedToolResult list = this.AdmittedToolResults
+    member this.Taint: TaintLabel = this.AccumulatedTaint
     member this.SystemBlocks: ContentBlock list = this.BaseSystemBlocks
     member this.Messages: Message list = this.ConversationMessages
     member this.Tools: ToolDefinition list = this.DeclaredTools

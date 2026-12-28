@@ -44,10 +44,18 @@ module ModelInput =
         TargetScope = scope
         AdmittedItems = []
         AdmittedPassages = []
+        AdmittedToolResults = []
+        AccumulatedTaint = TaintLabel.bottom
         BaseSystemBlocks = []
         ConversationMessages = []
         DeclaredTools = []
         CallOpts = CallOptions.empty
+    }
+
+    /// Monotonically join `taint` onto `input.Taint` (`TaintLabel.join`).
+    let joinTaint (taint: TaintLabel) (input: ModelInput) : ModelInput = {
+        input with
+            AccumulatedTaint = TaintLabel.join input.AccumulatedTaint taint
     }
 
     /// Replace the base `Fuaran.AI.ContentBlock` system blocks on `input`.
@@ -159,15 +167,290 @@ module ModelInput =
 
         ContentBlock.Text header
 
+    /// Extract a deterministic UTF-8 text representation from `ToolResultContent` for framing and SHA-256 digesting.
+    let extractToolResultText (content: ToolResultContent) : string =
+        match content with
+        | ToolResultContent.Text s -> if isNull s then "" else s
+        | ToolResultContent.Json doc
+        | ToolResultContent.Unknown doc ->
+            match JDoc.tryWrite doc with
+            | Ok text -> text
+            | Error _ -> "{}"
+
+    /// Compute the lowercase 64-hex SHA-256 digest of a UTF-8 valid string (`Fuaran.Core.Hash.trySha256Hex`).
+    let tryContentSha256 (text: string) : Result<string, string> =
+        if isNull text then
+            Error "content string is null"
+        else
+            match Hash.trySha256Hex text with
+            | Ok hex -> Ok hex
+            | Error ill -> Error("content contains ill-formed UTF-16 at index " + string ill.Index)
+
+    /// Neutralise any embedded `⟦` / `⟧` delimiter escapes in `rawText`, wrap in `PassageFraming.UntrustedDocument`,
+    /// and return `(framedText, rawContentSha256, framedContentSha256)`.
+    let frameUntrustedToolPayload (rawText: string) : Result<string * string * string, string> =
+        if isNull rawText then
+            Error "tool payload text is null"
+        else
+            let framed = PassageFraming.apply PassageFraming.UntrustedDocument rawText
+
+            match tryContentSha256 rawText, tryContentSha256 framed with
+            | Ok rawSha, Ok framedSha -> Ok(framed, rawSha, framedSha)
+            | Error e, _ -> Error e
+            | _, Error e -> Error e
+
+    /// Evaluate an inbound tool-execution reply through `PassageAdmission.evaluate` under `PassageFraming.UntrustedDocument`,
+    /// neutralising delimiter-escape attacks and binding its `TaintLabel` and SHA-256 digests into a `ToolResultVerdict`.
+    let evaluateToolResult
+        (doc: TrustPolicyDocument)
+        (egress: EgressContext)
+        (citations: CitationContext)
+        (scope: ResolvedScope)
+        (toolUseId: string)
+        (toolName: string option)
+        (rawOutput: string)
+        (isError: bool)
+        (source: string option)
+        (classification: TrustClassification)
+        (verifiedCitations: CitationRef list)
+        (explicitTaint: TaintLabel)
+        (isAdHocUntrusted: bool)
+        : ToolResultVerdict =
+        let uid = if isNull toolUseId then "" else toolUseId
+
+        if not (TrustTextHelpers.isValidToken uid) then
+            ToolResultVerdict.Refused("", "toolUseId must be a non-empty valid UTF-8 string")
+        elif toolName |> Option.exists (fun n -> not (TrustTextHelpers.isValidToken n)) then
+            ToolResultVerdict.Refused(uid, "invalid-tool-name")
+        else
+            let candidate: PassageCandidate = {
+                PassageId = "tool:" + uid
+                Scope = scope.Value
+                Text = rawOutput
+                Source = source
+                Framing = PassageFraming.UntrustedDocument
+                Classification = classification
+                Citations = verifiedCitations
+            }
+
+            match PassageAdmission.evaluate doc egress citations scope candidate with
+            | PassageVerdict.Refused(_, reason) -> ToolResultVerdict.Refused(uid, reason)
+            | PassageVerdict.Admitted admitted ->
+                match tryContentSha256 admitted.Text, tryContentSha256 admitted.FramedText with
+                | Error err, _
+                | _, Error err -> ToolResultVerdict.Refused(uid, err)
+                | Ok rawSha, Ok framedSha ->
+                    let ownPolicyTaint =
+                        match classification with
+                        | TrustClassification.Restricted policyRef ->
+                            match doc.Policies.TryFind policyRef with
+                            | Some rule when rule.Mode = TrustMode.TaintPropagating -> TaintLabel.ofPolicyRef policyRef
+                            | _ -> TaintLabel.bottom
+                        | TrustClassification.Surfaceable
+                        | TrustClassification.Internal -> TaintLabel.bottom
+
+                    let adHocTaint =
+                        if isAdHocUntrusted then
+                            TaintLabel.adHoc
+                        else
+                            TaintLabel.bottom
+
+                    let joinedTaint = TaintLabel.joinAll [ ownPolicyTaint; adHocTaint; explicitTaint ]
+
+                    let resultRecord: AdmittedToolResult = {
+                        UseId = uid
+                        Name = toolName
+                        RawOutput = admitted.Text
+                        FramedOutput = admitted.FramedText
+                        OutputSha256 = rawSha
+                        FramedSha256 = framedSha
+                        ErrorFlag = isError
+                        FramingMode = admitted.Framing
+                        ResolvedScopeId = admitted.Scope
+                        SourceRef = admitted.Source
+                        Label = joinedTaint
+                        VerifiedCitations = admitted.Citations
+                    }
+
+                    let block =
+                        ContentBlock.ToolResult(uid, toolName, ToolResultContent.Text admitted.FramedText, isError)
+
+                    ToolResultVerdict.Admitted(resultRecord, block)
+
+    /// Guarded `ToolResult` insertion: accepts solely verified `ToolResultVerdict.Admitted` witnesses matching `input.Scope.Value`,
+    /// monotonically joining `result.Taint` into `input.Taint` and returning `(updatedInput, framedToolResultBlock)`.
+    let tryAddToolResult (verdict: ToolResultVerdict) (input: ModelInput) : Result<ModelInput * ContentBlock, string> =
+        match verdict with
+        | ToolResultVerdict.Refused(toolUseId, reason) -> Error("ToolResult '" + toolUseId + "' refused: " + reason)
+        | ToolResultVerdict.Admitted(result, framedBlock) ->
+            if not (TrustTextHelpers.isValidToken result.ToolUseId) then
+                Error "ToolResult refused: toolUseId must be a non-empty valid UTF-8 string"
+            elif result.Scope <> input.TargetScope.Value then
+                Error(
+                    "ToolResult '"
+                    + result.ToolUseId
+                    + "' refused: admitted for scope '"
+                    + result.Scope
+                    + "', expected '"
+                    + input.TargetScope.Value
+                    + "'"
+                )
+            else
+                let updated = {
+                    input with
+                        AdmittedToolResults = input.AdmittedToolResults @ [ result ]
+                        AccumulatedTaint = TaintLabel.join input.AccumulatedTaint result.Taint
+                }
+
+                Ok(updated, framedBlock)
+
+    /// Record both raw `ContentSha256` and `FramedContentSha256` of `result` in a digest-to-taint provenance map (`TaintLabel.join` on existing keys).
+    let recordToolOutputDigests
+        (result: AdmittedToolResult)
+        (recordedDigests: Map<string, TaintLabel>)
+        : Map<string, TaintLabel> =
+        let upsert (sha: string) (taint: TaintLabel) (m: Map<string, TaintLabel>) =
+            match m.TryFind sha with
+            | Some prev -> m.Add(sha, TaintLabel.join prev taint)
+            | None -> m.Add(sha, taint)
+
+        recordedDigests
+        |> upsert result.ContentSha256 result.Taint
+        |> upsert result.FramedContentSha256 result.Taint
+
+    let private extractFramedSegments (text: string) : string list =
+        if isNull text then
+            []
+        else
+            let results = ResizeArray<string>()
+            let openLen = PassageFraming.OpenMarker.Length
+            let closeLen = PassageFraming.CloseMarker.Length
+            let mutable cursor = 0
+
+            while cursor < text.Length do
+                let startIdx =
+                    text.IndexOf(PassageFraming.OpenMarker, cursor, StringComparison.Ordinal)
+
+                if startIdx < 0 then
+                    cursor <- text.Length
+                else
+                    let afterOpen = startIdx + openLen
+
+                    let endIdx =
+                        text.IndexOf(PassageFraming.CloseMarker, afterOpen, StringComparison.Ordinal)
+
+                    if endIdx < 0 then
+                        cursor <- text.Length
+                    else
+                        let fullSegment = text.Substring(startIdx, (endIdx + closeLen) - startIdx)
+                        results.Add fullSegment
+                        let rawInner = text.Substring(afterOpen, endIdx - afterOpen)
+
+                        let trimmedInner =
+                            let s1 =
+                                if rawInner.StartsWith("\r\n", StringComparison.Ordinal) then
+                                    rawInner.Substring 2
+                                elif rawInner.StartsWith("\n", StringComparison.Ordinal) then
+                                    rawInner.Substring 1
+                                else
+                                    rawInner
+
+                            if s1.EndsWith("\r\n", StringComparison.Ordinal) then
+                                s1.Substring(0, s1.Length - 2)
+                            elif s1.EndsWith("\n", StringComparison.Ordinal) then
+                                s1.Substring(0, s1.Length - 1)
+                            else
+                                s1
+
+                        results.Add trimmedInner
+                        cursor <- endIdx + closeLen
+
+            List.ofSeq results
+
+    /// Compute joined `TaintLabel` provenance and sorted matched content SHA-256 digests across all `System` and `Messages`
+    /// blocks (`ToolResult`, `Text`, and `GovernedBlock`) of a decoded `Fuaran.AI.CallRequest`.
+    let computePromptTaint
+        (recordedDigests: Map<string, TaintLabel>)
+        (untrustedMarkerFallback: TaintLabel option)
+        (request: CallRequest)
+        : TaintLabel * string list =
+        let mutable joined = TaintLabel.bottom
+        let mutable matched = Set.empty<string>
+
+        let inspectCandidateString (s: string) =
+            if not (isNull s) then
+                match tryContentSha256 s with
+                | Ok sha ->
+                    match recordedDigests.TryFind sha with
+                    | Some label ->
+                        joined <- TaintLabel.join joined label
+                        matched <- matched.Add sha
+                    | None -> ()
+                | Error _ -> ()
+
+                let framedSegments = extractFramedSegments s
+
+                for seg in framedSegments do
+                    match tryContentSha256 seg with
+                    | Ok segSha ->
+                        match recordedDigests.TryFind segSha with
+                        | Some label ->
+                            joined <- TaintLabel.join joined label
+                            matched <- matched.Add segSha
+                        | None -> ()
+                    | Error _ -> ()
+
+                if s.Contains PassageFraming.OpenMarker && s <> PassageFraming.Instruction then
+                    match untrustedMarkerFallback with
+                    | Some fb -> joined <- TaintLabel.join joined fb
+                    | None -> ()
+
+        let inspectBlock (block: ContentBlock) =
+            match block with
+            | ContentBlock.ToolResult(_, _, content, _) -> inspectCandidateString (extractToolResultText content)
+            | ContentBlock.Text text -> inspectCandidateString text
+            | ContentBlock.GovernedBlock(summary, _, _) -> inspectCandidateString summary
+            | ContentBlock.Image _
+            | ContentBlock.ToolUse _
+            | ContentBlock.Thinking _
+            | ContentBlock.RedactedThinking _
+            | ContentBlock.Unknown _ -> ()
+
+        for sb in request.System do
+            inspectBlock sb
+
+        for msg in request.Messages do
+            for mb in msg.Content do
+                inspectBlock mb
+
+        joined, (matched |> Set.toList |> TrustTextHelpers.sortOrdinal)
+
+    let private blockCarriesUntrustedMarker (block: ContentBlock) : bool =
+        match block with
+        | ContentBlock.Text t -> t.Contains PassageFraming.OpenMarker && t <> PassageFraming.Instruction
+        | ContentBlock.ToolResult(_, _, content, _) ->
+            (extractToolResultText content).Contains PassageFraming.OpenMarker
+        | _ -> false
+
     /// Project `input` into `(systemBlocks, messages)` over `Fuaran.AI` ordered blocks.
-    /// Automatically prepends `PassageFraming.Instruction` when any admitted passage uses `UntrustedDocument` framing.
+    /// Automatically prepends `PassageFraming.Instruction` when any admitted passage, admitted tool result,
+    /// or conversation block uses `UntrustedDocument` framing.
     let toMessages (input: ModelInput) : ContentBlock list * Message list =
         let hasUntrusted =
-            input.AdmittedPassages
-            |> List.exists (fun p -> p.Framing = PassageFraming.UntrustedDocument)
+            (input.AdmittedPassages
+             |> List.exists (fun p -> p.Framing = PassageFraming.UntrustedDocument))
+            || (input.AdmittedToolResults
+                |> List.exists (fun r -> r.Framing = PassageFraming.UntrustedDocument))
+            || (input.ConversationMessages
+                |> List.exists (fun m -> m.Content |> List.exists blockCarriesUntrustedMarker))
+
+        let alreadyHasInstruction =
+            match input.BaseSystemBlocks with
+            | ContentBlock.Text first :: _ when first = PassageFraming.Instruction -> true
+            | _ -> false
 
         let framingPrefix =
-            if hasUntrusted then
+            if hasUntrusted && not alreadyHasInstruction then
                 [ ContentBlock.Text PassageFraming.Instruction ]
             else
                 []

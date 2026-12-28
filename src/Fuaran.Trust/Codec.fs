@@ -832,3 +832,209 @@ module TrustCodec =
                     |> Result.bind (requireNonEmptyString path "policyRef")
                     |> Result.map DisclosureVerdict.NotDisclosable
                 | unknown -> Error(path + ".$type: unknown verdict tag '" + unknown + "'")))
+
+    /// Encode a `TaintLabel` to its closed canonical `JVal` wire form.
+    let encodeTaintLabel (label: TaintLabel) : JVal =
+        JObj [
+            "adHocDerived", JBool label.AdHocDerived
+            "policyRefs", encodeSet label.PolicyRefs
+        ]
+
+    /// Decode a `TaintLabel` from its closed canonical `JVal` wire form.
+    let decodeTaintLabel (path: string) (v: JVal) : Result<TaintLabel, string> =
+        expectClosedObject path (Set.ofList [ "adHocDerived"; "policyRefs" ]) v
+        |> Result.bind (fun m ->
+            requireField path "adHocDerived" m
+            |> Result.bind (function
+                | JBool b -> Ok b
+                | other -> Error(path + ".adHocDerived: expected boolean, got " + JVal.kindName other))
+            |> Result.bind (fun adHoc ->
+                requireArray path "policyRefs" m
+                |> Result.bind (decodeUniqueStringArray (path + ".policyRefs"))
+                |> Result.map (fun refs -> {
+                    Refs = Set.ofList refs
+                    AdHoc = adHoc
+                })))
+
+    /// Encode an `OnTaintedAuthority` value to its canonical wire token (`"deny"` or `"requireApproval"`).
+    let encodeOnTaintedAuthority (action: OnTaintedAuthority) : string =
+        match action with
+        | OnTaintedAuthority.Deny -> "deny"
+        | OnTaintedAuthority.RequireApproval -> "requireApproval"
+
+    /// Decode an `OnTaintedAuthority` value from its canonical wire token.
+    let decodeOnTaintedAuthority (path: string) (v: JVal) : Result<OnTaintedAuthority, string> =
+        match v with
+        | JStr "deny" -> Ok OnTaintedAuthority.Deny
+        | JStr "requireApproval" -> Ok OnTaintedAuthority.RequireApproval
+        | JStr unknown ->
+            Error(
+                path
+                + ": unknown onTaintedAuthority '"
+                + unknown
+                + "' (expected 'deny' or 'requireApproval')"
+            )
+        | other -> Error(path + ": expected string, got " + JVal.kindName other)
+
+    /// Encode an `ActionTaintCeiling` to its closed canonical `JVal` wire form.
+    let encodeActionTaintCeiling (ceiling: ActionTaintCeiling) : JVal =
+        JObj [
+            "maxPermittedTaint", encodeTaintLabel ceiling.MaxPermittedTaint
+            "onTaintedAuthority", JStr(encodeOnTaintedAuthority ceiling.OnTaintedAuthority)
+        ]
+
+    /// Decode an `ActionTaintCeiling` from its closed canonical `JVal` wire form.
+    let decodeActionTaintCeiling (path: string) (v: JVal) : Result<ActionTaintCeiling, string> =
+        expectClosedObject path (Set.ofList [ "maxPermittedTaint"; "onTaintedAuthority" ]) v
+        |> Result.bind (fun m ->
+            requireField path "maxPermittedTaint" m
+            |> Result.bind (decodeTaintLabel (path + ".maxPermittedTaint"))
+            |> Result.bind (fun maxTaint ->
+                requireField path "onTaintedAuthority" m
+                |> Result.bind (decodeOnTaintedAuthority (path + ".onTaintedAuthority"))
+                |> Result.map (fun onTainted -> {
+                    MaxPermittedTaint = maxTaint
+                    OnTaintedAuthority = onTainted
+                })))
+
+    /// Validate and normalise an `EffectTaintPolicyTable` (`formatVersion = 1`).
+    let normalizeEffectTaintTable (table: EffectTaintPolicyTable) : Result<EffectTaintPolicyTable, string> =
+        if table.FormatVersion <> 1 then
+            Error(
+                "$.formatVersion: unsupported EffectTaintPolicyTable formatVersion "
+                + string table.FormatVersion
+                + " (expected 1)"
+            )
+        else
+            let validateCeilingRefs (path: string) (ceiling: ActionTaintCeiling) : Result<ActionTaintCeiling, string> =
+                validateTokenSet (path + ".maxPermittedTaint.policyRefs") ceiling.MaxPermittedTaint.PolicyRefs
+                |> Result.map (fun _ -> ceiling)
+
+            let validateCeilingMap
+                (basePath: string)
+                (entries: Map<string, ActionTaintCeiling>)
+                : Result<Map<string, ActionTaintCeiling>, string> =
+                let rec loop (acc: Map<string, ActionTaintCeiling>) rem =
+                    match rem with
+                    | [] -> Ok acc
+                    | (k, c) :: rest ->
+                        let cPath = basePath + "." + k
+
+                        match validateToken cPath k with
+                        | Error e -> Error e
+                        | Ok validKey ->
+                            match validateCeilingRefs cPath c with
+                            | Error e -> Error e
+                            | Ok validCeiling -> loop (acc.Add(validKey, validCeiling)) rest
+
+                loop Map.empty (Map.toList entries)
+
+            (match table.DefaultCeiling with
+             | None -> Ok None
+             | Some dc -> validateCeilingRefs "$.defaultCeiling" dc |> Result.map Some)
+            |> Result.bind (fun normDefault ->
+                validateCeilingMap "$.actionCeilings" table.ActionCeilings
+                |> Result.bind (fun normActions ->
+                    validateCeilingMap "$.classCeilings" table.ClassCeilings
+                    |> Result.map (fun normClasses -> {
+                        FormatVersion = 1
+                        EffectPolicy = table.EffectPolicy
+                        DefaultCeiling = normDefault
+                        ActionCeilings = normActions
+                        ClassCeilings = normClasses
+                    })))
+
+    /// Encode a valid `EffectTaintPolicyTable` into its canonical `JVal` AST.
+    let encodeEffectTaintTable (table: EffectTaintPolicyTable) : Result<JVal, string> =
+        normalizeEffectTaintTable table
+        |> Result.map (fun norm ->
+            let sortedActions =
+                norm.ActionCeilings
+                |> Map.toList
+                |> List.sortWith (fun (a, _) (b, _) -> TrustTextHelpers.compareOrdinal a b)
+                |> List.map (fun (k, c) -> k, encodeActionTaintCeiling c)
+
+            let sortedClasses =
+                norm.ClassCeilings
+                |> Map.toList
+                |> List.sortWith (fun (a, _) (b, _) -> TrustTextHelpers.compareOrdinal a b)
+                |> List.map (fun (k, c) -> k, encodeActionTaintCeiling c)
+
+            let fields = [
+                yield "actionCeilings", JObj sortedActions
+                yield "classCeilings", JObj sortedClasses
+                match norm.DefaultCeiling with
+                | Some dc -> yield "defaultCeiling", encodeActionTaintCeiling dc
+                | None -> ()
+                yield "effectPolicy", JStr norm.EffectPolicy.Value
+                yield "formatVersion", JInt norm.FormatVersion
+            ]
+
+            JObj fields)
+
+    /// Render a valid `EffectTaintPolicyTable` to canonical UTF-8 JSON text under `Rendering.CrossHost`.
+    let renderEffectTaintTable (table: EffectTaintPolicyTable) : Result<string, string> =
+        encodeEffectTaintTable table
+        |> Result.bind (Canonical.tryWrite Rendering.CrossHost)
+
+    /// Decode and validate an `EffectTaintPolicyTable` from a closed `JVal` AST.
+    let decodeEffectTaintTable (v: JVal) : Result<EffectTaintPolicyTable, string> =
+        let allowed =
+            Set.ofList [
+                "actionCeilings"
+                "classCeilings"
+                "defaultCeiling"
+                "effectPolicy"
+                "formatVersion"
+            ]
+
+        expectClosedObject "$" allowed v
+        |> Result.bind (fun m ->
+            requireField "$" "formatVersion" m
+            |> Result.bind (decodeInt32 "$.formatVersion")
+            |> Result.bind (fun formatVer ->
+                requireNonEmptyString "$" "effectPolicy" m
+                |> Result.bind (fun epStr ->
+                    Fuaran.Policy.PolicyHash.tryParse epStr
+                    |> Result.mapError (fun e -> "$.effectPolicy: " + e))
+                |> Result.bind (fun effectPolicy ->
+                    (match m.TryFind "defaultCeiling" with
+                     | None -> Ok None
+                     | Some dcVal -> decodeActionTaintCeiling "$.defaultCeiling" dcVal |> Result.map Some)
+                    |> Result.bind (fun defaultCeiling ->
+                        let decodeCeilingMap (fieldName: string) : Result<Map<string, ActionTaintCeiling>, string> =
+                            match m.TryFind fieldName with
+                            | None -> Ok Map.empty
+                            | Some mapVal ->
+                                expectObject ("$." + fieldName) mapVal
+                                |> Result.bind (fun entries ->
+                                    let rec loop (acc: Map<string, ActionTaintCeiling>) rem =
+                                        match rem with
+                                        | [] -> Ok acc
+                                        | (k, cv) :: rest ->
+                                            match decodeActionTaintCeiling ("$." + fieldName + "." + k) cv with
+                                            | Ok c -> loop (acc.Add(k, c)) rest
+                                            | Error e -> Error e
+
+                                    loop Map.empty (Map.toList entries))
+
+                        decodeCeilingMap "actionCeilings"
+                        |> Result.bind (fun actionCeilings ->
+                            decodeCeilingMap "classCeilings"
+                            |> Result.bind (fun classCeilings ->
+                                normalizeEffectTaintTable {
+                                    FormatVersion = formatVer
+                                    EffectPolicy = effectPolicy
+                                    DefaultCeiling = defaultCeiling
+                                    ActionCeilings = actionCeilings
+                                    ClassCeilings = classCeilings
+                                }))))))
+
+    /// Parse UTF-8 JSON text strictly and decode a validated `EffectTaintPolicyTable`.
+    let parseEffectTaintTable (jsonText: string) : Result<EffectTaintPolicyTable, string> =
+        if isNull jsonText then
+            Error "effect taint policy table JSON text is null"
+        else
+            match Canonical.read jsonText with
+            | Error err -> Error("JSON parse failure: " + DecodeError.describe err)
+            | Ok jval -> decodeEffectTaintTable jval

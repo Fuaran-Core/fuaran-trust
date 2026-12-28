@@ -565,3 +565,161 @@ module TrustGate =
                                         UpdatedBudgets = updatedBudgets
                                         PolicyHash = hashOpt
                                     }
+
+/// Pure fail-closed binding validator and evaluator coupling `TrustPolicyDocument.EffectPolicy` to an `EffectTaintPolicyTable`.
+[<RequireQualifiedAccess>]
+module EffectTaintPolicy =
+
+    /// Construct an `EffectTaintPolicyTable` (`formatVersion = 1`) for `effectPolicy`.
+    let create
+        (effectPolicy: Fuaran.Policy.PolicyHash)
+        (defaultCeiling: ActionTaintCeiling option)
+        (actionCeilings: Map<string, ActionTaintCeiling>)
+        (classCeilings: Map<string, ActionTaintCeiling>)
+        : EffectTaintPolicyTable =
+        {
+            FormatVersion = 1
+            EffectPolicy = effectPolicy
+            DefaultCeiling = defaultCeiling
+            ActionCeilings = actionCeilings
+            ClassCeilings = classCeilings
+        }
+
+    /// Validate `doc`, `table`, and `activeEffectPolicy` fail-closed:
+    /// requires `doc.EffectPolicy = Some activeEffectPolicy`, `table.EffectPolicy = activeEffectPolicy`,
+    /// and every `policyRef` named in `MaxPermittedTaint` to be declared in `doc.Policies`.
+    let validateBinding
+        (doc: TrustPolicyDocument)
+        (activeEffectPolicy: Fuaran.Policy.PolicyHash)
+        (table: EffectTaintPolicyTable)
+        : Result<EffectTaintPolicyTable, string> =
+        match TrustCodec.normalizeDocument doc with
+        | Error docErr -> Error("invalid TrustPolicyDocument: " + docErr)
+        | Ok normDoc ->
+            match TrustCodec.normalizeEffectTaintTable table with
+            | Error tblErr -> Error("invalid EffectTaintPolicyTable: " + tblErr)
+            | Ok normTable ->
+                match normDoc.EffectPolicy with
+                | None ->
+                    Error
+                        "TrustPolicyDocument.EffectPolicy is None; an explicit EffectPolicy hash is required to bind EffectTaintPolicyTable."
+                | Some declaredEffectHash when declaredEffectHash <> activeEffectPolicy ->
+                    Error(
+                        sprintf
+                            "TrustPolicyDocument.EffectPolicy '%s' does not match active Fuaran.Policy '%s'."
+                            declaredEffectHash.Value
+                            activeEffectPolicy.Value
+                    )
+                | Some _ when normTable.EffectPolicy <> activeEffectPolicy ->
+                    Error(
+                        sprintf
+                            "EffectTaintPolicyTable.EffectPolicy '%s' does not match active Fuaran.Policy '%s'."
+                            normTable.EffectPolicy.Value
+                            activeEffectPolicy.Value
+                    )
+                | Some _ ->
+                    let checkRefs (path: string) (ceiling: ActionTaintCeiling) : Result<unit, string> =
+                        match
+                            ceiling.MaxPermittedTaint.PolicyRefs
+                            |> Seq.tryFind (fun pRef -> not (normDoc.Policies.ContainsKey pRef))
+                        with
+                        | Some undeclared ->
+                            Error(
+                                path
+                                + ": policyRef '"
+                                + undeclared
+                                + "' in MaxPermittedTaint is not declared in TrustPolicyDocument.Policies"
+                            )
+                        | None -> Ok()
+
+                    let allCeilings = [
+                        match normTable.DefaultCeiling with
+                        | Some dc -> yield "$.defaultCeiling", dc
+                        | None -> ()
+                        for (actId, c) in Map.toList normTable.ActionCeilings do
+                            yield "$.actionCeilings." + actId, c
+                        for (clsName, c) in Map.toList normTable.ClassCeilings do
+                            yield "$.classCeilings." + clsName, c
+                    ]
+
+                    let rec verifyAll rem =
+                        match rem with
+                        | [] -> Ok normTable
+                        | (p, c) :: rest ->
+                            match checkRefs p c with
+                            | Ok() -> verifyAll rest
+                            | Error e -> Error e
+
+                    verifyAll allCeilings
+
+    /// Deterministically evaluate `activeTaint` for `(actionId, actionClasses)` against `(doc, activeEffectPolicy, table)`.
+    /// Any binding error fails closed (`DeniedByTaint`), and when multiple applicable ceilings are exceeded,
+    /// `OnTaintedAuthority.Deny` strictly dominates `OnTaintedAuthority.RequireApproval`.
+    let evaluate
+        (doc: TrustPolicyDocument)
+        (activeEffectPolicy: Fuaran.Policy.PolicyHash)
+        (table: EffectTaintPolicyTable)
+        (actionId: string)
+        (actionClasses: string list)
+        (activeTaint: TaintLabel)
+        : TaintAuthorityVerdict =
+        if not (TrustTextHelpers.isValidToken actionId) then
+            TaintAuthorityVerdict.DeniedByTaint(
+                "invalid-action-id",
+                "Action identifier must be a non-empty valid UTF-8 string.",
+                activeTaint,
+                None
+            )
+        else
+            match validateBinding doc activeEffectPolicy table with
+            | Error bindErr ->
+                TaintAuthorityVerdict.DeniedByTaint("invalid-taint-policy-binding", bindErr, activeTaint, None)
+            | Ok normTable ->
+                let specificRules = [
+                    match normTable.ActionCeilings.TryFind actionId with
+                    | Some c -> yield "action:" + actionId, c
+                    | None -> ()
+                    for cls in TrustTextHelpers.sortUniqueOrdinal actionClasses do
+                        match normTable.ClassCeilings.TryFind cls with
+                        | Some c -> yield "class:" + cls, c
+                        | None -> ()
+                ]
+
+                let applicableRules =
+                    if not specificRules.IsEmpty then
+                        specificRules
+                    else
+                        match normTable.DefaultCeiling with
+                        | Some dc -> [ "default", dc ]
+                        | None -> []
+
+                let breached =
+                    applicableRules
+                    |> List.filter (fun (_, rule) -> not (TaintLabel.below activeTaint rule.MaxPermittedTaint))
+
+                match breached with
+                | [] -> TaintAuthorityVerdict.Permitted
+                | violations ->
+                    match
+                        violations
+                        |> List.tryFind (fun (_, r) -> r.OnTaintedAuthority = OnTaintedAuthority.Deny)
+                    with
+                    | Some(ruleId, denyRule) ->
+                        let msg =
+                            sprintf
+                                "Session taint %s exceeds ceiling %s on '%s' (%s -> Deny)."
+                                (TaintLabel.render activeTaint)
+                                (TaintLabel.render denyRule.MaxPermittedTaint)
+                                actionId
+                                ruleId
+
+                        TaintAuthorityVerdict.DeniedByTaint(
+                            "taint-ceiling-exceeded",
+                            msg,
+                            activeTaint,
+                            Some denyRule.MaxPermittedTaint
+                        )
+                    | None ->
+                        let (ruleId, approvalRule) = violations.Head
+
+                        TaintAuthorityVerdict.DowngradeToApproval(ruleId, activeTaint, approvalRule.MaxPermittedTaint)
